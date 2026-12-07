@@ -1,13 +1,13 @@
 # Estado de desarrollo aislado (make dev / make test / make check)
-/.dev/
+.dev/
 
 # Salidas de exportar los ejemplos
-/dev/*.html
-/dev/*.pdf
-/dev/*.docx
-/dev/*.odt
-/dev/*.tex
-/dev/*.json
+dev/*.html
+dev/*.pdf
+dev/*.docx
+dev/*.odt
+dev/*.tex
+dev/*.json
 
 # Etiquetas de ayuda generadas con :helptags
-/doc/tags
+doc/tags

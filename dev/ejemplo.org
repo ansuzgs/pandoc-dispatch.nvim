@@ -1,0 +1,15 @@
+#+title: Ejemplo en Org para pandoc-dispatch
+#+author: Pablo
+
+* Para qué sirve
+
+Comprobar que el plugin pasa =--from=org= cuando el filetype es =org=.
+
+* Lista y código
+
+- Un elemento con *negrita* y /cursiva/.
+- Una imagen relativa: [[file:img/figura.png]]
+
+#+begin_src c
+int main(void) { return 0; }
+#+end_src

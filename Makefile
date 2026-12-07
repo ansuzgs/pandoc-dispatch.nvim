@@ -1,7 +1,7 @@
 # pandoc-dispatch.nvim — tareas de desarrollo
 #
 #   make dev     abre Neovim aislado con el plugin y el documento de ejemplo
-#   make test    ejecuta los tests (tests/run.lua, a partir de la fase 2)
+#   make test    ejecuta los tests; make test T=argv filtra por nombre de fichero
 #   make check   análisis estático con lua-language-server
 #   make clean   borra el estado de desarrollo y las salidas de ejemplo
 
@@ -25,7 +25,7 @@ dev:
 
 test:
 	@if [ -f tests/run.lua ]; then \
-		$(DEV_ENV) $(NVIM) --clean --headless -l tests/run.lua; \
+		$(DEV_ENV) $(NVIM) --clean --headless -l tests/run.lua $(T); \
 	else \
 		echo "tests/run.lua no existe todavía (fase 2)"; \
 	fi

@@ -1,0 +1,32 @@
+---@class pd.Toggle                   -- un conmutador del menu
+---@field id string                   -- 'toc' (clave estable, la usa el estado)
+---@field key string                  -- 't' (tecla tras el prefijo '-')
+---@field label string                -- 'Tabla de contenidos'
+---@field flag string                 -- '--toc'
+---@field applies_to? string[]        -- writers a los que aplica; nil = todos
+---@field needs_standalone? boolean
+
+---@class pd.Target                   -- un destino
+---@field id string                   -- 'html'
+---@field key string                  -- 'h'
+---@field label string
+---@field writer string               -- valor de --to: 'html', 'pdf', 'docx', 'gfm'
+---@field ext string                  -- 'html', 'pdf', 'docx', 'gfm.md'
+---@field binary boolean              -- no se puede mandar a un buffer
+---@field implicit_standalone boolean -- pandoc ya pone -s (pdf, docx)
+
+---@class pd.Request                  -- lo que pide el usuario
+---@field path string                 -- ruta absoluta del fichero de entrada
+---@field filetype string             -- 'markdown', 'org', ...
+---@field target_id string
+---@field mode 'file'|'buffer'
+---@field toggles table<string, boolean>  -- { toc = true }
+---@field pdf_engine string           -- 'xelatex'
+---@field readers table<string, string>  -- filetype -> reader de pandoc
+
+---@class pd.Command                  -- lo que devuelve build
+---@field cmd string[]                -- argv completo, empezando por 'pandoc'
+---@field cwd string                  -- directorio del fichero
+---@field output? string              -- ruta absoluta de salida; nil en modo buffer
+
+return {}

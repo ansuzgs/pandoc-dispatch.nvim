@@ -1,0 +1,43 @@
+-- Catalogo por defecto de conmutadores y destinos
+-- Solo datos: sin funciones, sin vim, sin require. Lo carga el runner en un
+-- entorno aislado, asi que cualquier global aqui rompe los tests.
+local M = {}
+
+-- El orden del array es el orden del menu y el orden de los flags en el argv
+---@type pd.Toggle[]
+M.toggles = {
+  { id = 'standalone', key = 's', label = 'Documento completo', flag = '--standalone' },
+  { id = 'toc', key = 't', label = 'Tabla de contenidos', flag = '--toc', needs_standalone = true },
+  {
+    id = 'number_sections', key = 'n', label = 'Numerar secciones', flag = '--number-sections',
+    applies_to = { 'html', 'pdf', 'docx' }, -- writers, no ids de destino: gfm queda fuera
+  },
+  { id = 'citeproc', key = 'c', label = 'Citas (citeproc)', flag = '--citeproc' },
+}
+
+---@type pd.Target[]
+M.targets = {
+  {
+    id = 'html', key = 'h', label = 'HTML',
+    writer = 'html', ext = 'html',
+    binary = false, implicit_standalone = false,
+  },
+  {
+    id = 'pdf', key = 'p', label = 'PDF',
+    writer = 'pdf', ext = 'pdf',
+    binary = true, implicit_standalone = true,
+  },
+  {
+    id = 'docx', key = 'd', label = 'Word (docx)',
+    writer = 'docx', ext = 'docx',
+    binary = true, implicit_standalone = true,
+  },
+  {
+    -- ext 'gfm.md' y no 'md': con 'md', exportar ejemplo.md sobrescribiría la entrada
+    id = 'md', key = 'm', label = 'Markdown (GFM)',
+    writer = 'gfm', ext = 'gfm.md',
+    binary = false, implicit_standalone = false,
+  },
+}
+
+return M

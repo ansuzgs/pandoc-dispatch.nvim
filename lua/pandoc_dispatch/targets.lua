@@ -40,4 +40,14 @@ M.targets = {
   },
 }
 
+-- filetype de Neovim -> reader de pandoc (--from). Un filetype que no esté
+-- aquí exporta sin --from y pandoc lo deduce por la extensión (argv, R4).
+---@type table<string, string>
+M.readers = {
+  markdown = 'markdown',
+  org = 'org',
+  rst = 'rst',
+  tex = 'latex', -- el filetype de Neovim es 'tex'; el reader de pandoc, 'latex'
+}
+
 return M

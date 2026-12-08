@@ -1,5 +1,44 @@
 local M = {}
 
+-- Configuración provisional hasta setup() (fase 5). El _ indica "interno":
+-- los tests la cambian, el usuario todavía no.
+M._config = {
+  cmd = 'pandoc',         -- ejecutable; los tests lo cambian por tests/bin/pandoc
+  pdf_engine = 'xelatex',
+  timeout = 120000,       -- ms
+  open = true,            -- abrir el resultado al terminar
+}
+
+-- 5a: petición (pd.Request) a partir de un buffer.
+---@param buf integer
+---@param target_id string
+---@return pd.Request|nil
+---@return string|nil err
+function M._request_for(buf, target_id)
+  local name = vim.api.nvim_buf_get_name(buf)
+  if name == '' then
+    return nil, 'el buffer no tiene fichero: guárdalo antes de exportar'
+  end
+  if vim.bo[buf].buftype ~= '' then
+    return nil, ('el buffer no es un fichero normal (buftype=%s)'):format(vim.bo[buf].buftype)
+  end
+
+  -- pandoc lee del disco: guardar los cambios, en el contexto de buf.
+  vim.api.nvim_buf_call(buf, function()
+    vim.cmd('silent update')
+  end)
+
+  return {
+    path = vim.fn.fnamemodify(name, ':p'),
+    filetype = vim.bo[buf].filetype,
+    target_id = target_id,
+    mode = 'file',
+    toggles = {}, -- el estado de los conmutadores llega con el menú (fase 4)
+    pdf_engine = M._config.pdf_engine,
+    readers = require('pandoc_dispatch.targets').readers,
+  }
+end
+
 local function not_implemented(what)
   vim.notify('pandoc-dispatch: ' .. what .. ' sin implementar', vim.log.levels.WARN)
 end

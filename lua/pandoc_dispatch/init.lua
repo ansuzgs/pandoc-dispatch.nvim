@@ -1,13 +1,24 @@
 local M = {}
 
--- Configuración provisional hasta setup() (fase 5). El _ indica "interno":
--- los tests la cambian, el usuario todavía no.
-M._config = {
-  cmd = 'pandoc',         -- ejecutable; los tests lo cambian por tests/bin/pandoc
-  pdf_engine = 'xelatex',
-  timeout = 120000,       -- ms
-  open = true,            -- abrir el resultado si M.run no recibe modo
-}
+local config = require('pandoc_dispatch.config')
+
+-- Arriba del todo: lo usan funciones de todo el fichero (M.open también).
+local function notify(msg, level)
+  vim.notify('pandoc-dispatch: ' .. msg, level)
+end
+
+-- 5.2: la configuración del usuario (vim.g.pandoc_dispatch), resuelta. Se
+-- pide una vez por acción y se pasa hacia abajo: una exportación en curso no
+-- cambia aunque el usuario toque vim.g mientras tanto.
+---@return pd.Config|nil
+---@return string|nil err
+local function get_config()
+  local cfg, err = config.get()
+  if not cfg then
+    return nil, 'configuración inválida: ' .. err
+  end
+  return cfg
+end
 
 -- 5.1: lo último que se exportó en cada buffer: buf → { target, mode, toggles }.
 -- Arriba del todo: M.open, M.run y M.repeat_last la usan. Sin limpieza al
@@ -19,11 +30,19 @@ M._last = last -- la MISMA tabla, para los tests
 -- 4.5: opts = { mode = 'file'|'buffer', toggles } (por defecto file y {}).
 ---@param buf integer
 ---@param target_id string
----@param opts? { mode?: string, toggles?: table<string, boolean> }
+-- 5.2: opts.config, la configuración ya resuelta (si no, config.get()).
+---@param opts? { mode?: string, toggles?: table<string, boolean>, config?: pd.Config }
 ---@return pd.Request|nil
 ---@return string|nil err
 function M._request_for(buf, target_id, opts)
   opts = opts or {}
+  local cfg, cfg_err = opts.config, nil
+  if not cfg then
+    cfg, cfg_err = get_config()
+    if not cfg then
+      return nil, cfg_err
+    end
+  end
   local name = vim.api.nvim_buf_get_name(buf)
   if name == '' then
     return nil, 'el buffer no tiene fichero: guárdalo antes de exportar'
@@ -44,25 +63,33 @@ function M._request_for(buf, target_id, opts)
     mode = opts.mode or 'file',
     -- Copia: el request no debe cambiar si quien llama reutiliza su tabla.
     toggles = vim.deepcopy(opts.toggles or {}),
-    pdf_engine = M._config.pdf_engine,
-    readers = require('pandoc_dispatch.targets').readers,
+    pdf_engine = cfg.pdf_engine,
+    readers = cfg.readers,
   }
 end
 
 -- 5b: del buffer al comando listo para lanzar (sin lanzarlo).
 ---@param buf integer
 ---@param target_id string
----@param opts? { mode?: string, toggles?: table<string, boolean> }
+---@param opts? { mode?: string, toggles?: table<string, boolean>, config?: pd.Config }
 ---@return pd.Command|nil
 ---@return string|nil err
 function M._command_for(buf, target_id, opts)
-  local req, err = M._request_for(buf, target_id, opts)
+  opts = opts or {}
+  local cfg, cfg_err = opts.config, nil
+  if not cfg then
+    cfg, cfg_err = get_config()
+    if not cfg then
+      return nil, cfg_err
+    end
+  end
+
+  local req, err = M._request_for(buf, target_id, { mode = opts.mode, toggles = opts.toggles, config = cfg })
   if not req then
     return nil, err
   end
 
-  local catalog = require('pandoc_dispatch.targets')
-  local built, build_err = require('pandoc_dispatch.argv').build(req, catalog.targets, catalog.toggles)
+  local built, build_err = require('pandoc_dispatch.argv').build(req, cfg.targets, cfg.toggles)
   if not built then
     return nil, build_err
   end
@@ -70,7 +97,7 @@ function M._command_for(buf, target_id, opts)
   -- Copia: no modificar lo que devolvió build (hoy son tablas nuevas, pero
   -- no es asunto de init.lua saberlo).
   local cmd = vim.deepcopy(built.cmd)
-  cmd[1] = M._config.cmd
+  cmd[1] = cfg.cmd
 
   return { cmd = cmd, cwd = built.cwd, output = built.output }
 end
@@ -84,8 +111,13 @@ end
 -- 4.5: abre el menú y reparte sus acciones. ui cierra el menú ANTES de
 -- llamar a on_action: M.run encuentra el documento como buffer actual.
 function M.open()
+  local cfg, cfg_err = get_config()
+  if not cfg then
+    notify(cfg_err, vim.log.levels.ERROR)
+    return
+  end
   require('pandoc_dispatch.ui').open({
-    catalog = require('pandoc_dispatch.targets'),
+    catalog = { targets = cfg.targets, toggles = cfg.toggles },
     applies = require('pandoc_dispatch.argv').applies,
     -- S2: el menú abre con los conmutadores de la última exportación.
     -- ui (fsm.initial) hace su propia copia: lo guardado no cambia.
@@ -105,10 +137,6 @@ end
 -- M._running es la MISMA tabla, expuesta para los tests (y para cancel).
 local running = {}
 M._running = running
-
-local function notify(msg, level)
-  vim.notify('pandoc-dispatch: ' .. msg, level)
-end
 
 -- 5d: mensaje de progreso (:help progress-message). Un id por buffer: el
 -- final actualiza el mismo mensaje que puso 'running'.
@@ -147,7 +175,8 @@ end
 ---@param target_id string
 ---@param input string ruta del documento
 ---@param stdout string
-local function show_output(target_id, input, stdout)
+---@param targets pd.Target[] los de la configuración (destinos del usuario incluidos)
+local function show_output(target_id, input, stdout, targets)
   local name = ('pandoc://%s/%s'):format(target_id, input)
   local out = vim.fn.bufnr(name) -- -1 si no existe
   if out == -1 then
@@ -155,7 +184,7 @@ local function show_output(target_id, input, stdout)
     -- nunca queda como modificado (B4).
     out = vim.api.nvim_create_buf(true, true)
     vim.api.nvim_buf_set_name(out, name)
-    for _, target in ipairs(require('pandoc_dispatch.targets').targets) do
+    for _, target in ipairs(targets) do
       if target.id == target_id then
         -- 'x.gfm.md' → markdown: la extensión ya dice el filetype.
         vim.bo[out].filetype = vim.filetype.match({ filename = 'x.' .. target.ext }) or ''
@@ -182,7 +211,8 @@ end
 ---@param res vim.SystemCompleted
 ---@param input string ruta del documento, capturada al lanzar
 ---@param open boolean abrir el resultado si sale bien (lo decide M.run)
-local function finish(buf, target_id, c, res, input, open)
+---@param cfg pd.Config la de cuando se lanzó
+local function finish(buf, target_id, c, res, input, open, cfg)
   local d = require('pandoc_dispatch.diagnose').parse(res)
   -- Cancelado también es 'failed': 'cancel' es una PETICIÓN de cancelar, no un final.
   progress(buf, target_id, d.ok and 'success' or 'failed', d.summary)
@@ -204,7 +234,7 @@ local function finish(buf, target_id, c, res, input, open)
   set_qf(target_id, items)
 
   if d.ok and c.output == nil then -- modo buffer (B2)
-    show_output(target_id, input, res.stdout or '')
+    show_output(target_id, input, res.stdout or '', cfg.targets)
   end
 
   if not d.ok then
@@ -233,6 +263,12 @@ function M.run(target_id, opts)
   -- También ahora: si cierran el buffer mientras pandoc trabaja, ya no habría nombre.
   local input = vim.api.nvim_buf_get_name(buf)
 
+  local cfg, cfg_err = get_config()
+  if not cfg then
+    notify(cfg_err, vim.log.levels.ERROR)
+    return
+  end
+
   if running[buf] then
     notify('ya hay una exportación en curso en este buffer (:PandocDispatch cancel)',
       vim.log.levels.WARN)
@@ -243,7 +279,7 @@ function M.run(target_id, opts)
   -- 'open' no es un modo de pandoc: es 'file' más un paso en finish.
   local open
   if opts.mode == nil then
-    open = M._config.open -- :PandocDispatch run html → el valor por defecto
+    open = cfg.open -- :PandocDispatch run html → el valor por defecto
   elseif opts.mode == 'file' then
     open = false
   elseif opts.mode == 'open' then
@@ -259,7 +295,7 @@ function M.run(target_id, opts)
   local toggles = opts.toggles or (last[buf] or {}).toggles or {}
 
   local argv_mode = opts.mode == 'buffer' and 'buffer' or 'file'
-  local c, err = M._command_for(buf, target_id, { mode = argv_mode, toggles = toggles })
+  local c, err = M._command_for(buf, target_id, { mode = argv_mode, toggles = toggles, config = cfg })
   if not c then
     notify(err, vim.log.levels.ERROR)
     return
@@ -267,10 +303,10 @@ function M.run(target_id, opts)
 
   local handle, job_err = require('pandoc_dispatch.job').run(
     c.cmd,
-    { cwd = c.cwd, timeout = M._config.timeout },
+    { cwd = c.cwd, timeout = cfg.timeout },
     function(res)
       running[buf] = nil -- SIEMPRE y lo primero: bien, mal, timeout o cancelado
-      finish(buf, target_id, c, res, input, open)
+      finish(buf, target_id, c, res, input, open, cfg)
     end
   )
   if not handle then
@@ -283,7 +319,7 @@ function M.run(target_id, opts)
 
   running[buf] = handle
   -- S1: solo aquí, cuando el proceso ya arrancó. opts.mode tal cual (nil
-  -- incluido): repetir un 'run html' sigue respetando _config.open.
+  -- incluido): repetir un 'run html' sigue respetando el open de la configuración.
   last[buf] = { target = target_id, mode = opts.mode, toggles = vim.deepcopy(toggles) }
   -- Solo ahora: si no arrancó, un 'running' se quedaría para siempre.
   progress(buf, target_id, 'running', 'exportando…')

@@ -23,12 +23,21 @@ dev:
 	@mkdir -p .dev/state .dev/cache
 	$(DEV_ENV) $(NVIM) --clean -u dev/init.lua $(DOC)
 
+# Los mensajes de Neovim (nvim_echo, vim.notify) van a stderr sin salto de
+# línea final y se pegarían a la salida del runner: se guardan en un log.
+TEST_LOG = .dev/test-stderr.log
+
 test:
-	@if [ -f tests/run.lua ]; then \
-		$(DEV_ENV) $(NVIM) --clean --headless -l tests/run.lua $(T); \
-	else \
-		echo "tests/run.lua no existe todavía (fase 2)"; \
-	fi
+	@if [ ! -f tests/run.lua ]; then \
+		echo "tests/run.lua no existe todavía (fase 2)"; exit 0; \
+	fi; \
+	mkdir -p .dev; \
+	$(DEV_ENV) $(NVIM) --clean --headless -l tests/run.lua $(T) 2> $(TEST_LOG); \
+	status=$$?; \
+	if [ -s $(TEST_LOG) ]; then \
+		echo "(mensajes de Neovim en $(TEST_LOG))"; \
+	fi; \
+	exit $$status
 
 check:
 	VIMRUNTIME=$(VIMRUNTIME) $(LUALS) --check=. --checklevel=Warning --logpath=$(CURDIR)/.dev/luals

@@ -81,14 +81,31 @@ local function notify(msg, level)
   vim.notify('pandoc-dispatch: ' .. msg, level)
 end
 
--- Final de una exportación. Provisional: en 5d/5e, progreso, diagnose,
--- quickfix y abrir el resultado.
+-- 5d: mensaje de progreso (:help progress-message). Un id por buffer: el
+-- final actualiza el mismo mensaje que puso 'running'.
+---@param buf integer
+---@param target_id string
+---@param status 'running'|'success'|'failed'
+---@param text string
+local function progress(buf, target_id, status, text)
+  vim.api.nvim_echo({ { target_id .. ': ' .. text } }, status ~= 'running', {
+    kind = 'progress',
+    id = 'pandoc_dispatch.' .. buf, -- con prefijo: el espacio de ids es global
+    status = status,
+    title = 'pandoc',
+    source = 'pandoc_dispatch', -- obligatorio con kind='progress'; lo filtra el autocomando Progress
+  })
+end
+
+-- Final de una exportación. En 5e: quickfix y abrir el resultado.
 ---@param buf integer
 ---@param target_id string
 ---@param c pd.Command
 ---@param res vim.SystemCompleted
 local function finish(buf, target_id, c, res) ---@diagnostic disable-line: unused-local
-  notify(('%s terminado (código %d)'):format(target_id, res.code), vim.log.levels.INFO)
+  local d = require('pandoc_dispatch.diagnose').parse(res)
+  -- Cancelado también es 'failed': 'cancel' es una PETICIÓN de cancelar, no un final.
+  progress(buf, target_id, d.ok and 'success' or 'failed', d.summary)
 end
 
 -- 5c: exporta el buffer actual a target_id en segundo plano.
@@ -126,6 +143,8 @@ function M.run(target_id)
   end
 
   running[buf] = handle
+  -- Solo ahora: si no arrancó, un 'running' se quedaría para siempre.
+  progress(buf, target_id, 'running', 'exportando…')
 end
 
 -- Tabla de despacho

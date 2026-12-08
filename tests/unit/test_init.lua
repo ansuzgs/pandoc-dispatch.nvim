@@ -38,6 +38,17 @@
 --
 -- Los tests de 5c usan el pandoc falso: _config.cmd apunta a tests/bin/pandoc
 -- y sus variables se ponen con vim.env (los procesos hijos heredan el entorno).
+--
+-- Paso 5d: progreso con nvim_echo({…}, …, { kind = 'progress' }).
+--
+--   I15 Al lanzar: status 'running', texto '<target>: exportando…',
+--       id 'pandoc_dispatch.<buf>', title 'pandoc', source 'pandoc_dispatch'.
+--   I16 Al terminar, el MISMO id pasa a 'success' (diagnose ok) o 'failed',
+--       con texto '<target>: <summary de diagnose>'. Cancelado → 'failed'.
+--   I17 Si la exportación no arranca, no hay ningún mensaje de progreso.
+--   I18 El aviso provisional "terminado" de 5c desaparece.
+--
+-- Los tests de 5d escuchan el autocomando Progress (pattern = source).
 
 local pd = require('pandoc_dispatch')
 
@@ -300,10 +311,13 @@ local function with_fake(t, env, body)
   for k in pairs(env or {}) do
     vim.env[k] = nil
   end
-  for buf, handle in pairs(pd._running or {}) do -- no dejar procesos vivos
+  -- No dejar procesos vivos, y esperar a que SU on_done los quite de
+  -- _running: si no, su callback llegaría durante el test siguiente (y desde
+  -- 5d, con un evento Progress que ese test recogería).
+  for _, handle in pairs(pd._running or {}) do
     handle:kill(9)
-    pd._running[buf] = nil
   end
+  vim.wait(WAIT_MS, function() return next(pd._running or {}) == nil end, 10)
   if not ok then
     error(e, 0) -- 0: el mensaje ya trae su posición
   end
@@ -431,6 +445,167 @@ suite.test_5c_07_un_error_de_pandoc_tambien_libera = function(t)
     t.ok(wait_free(buf), 'tras un error, M._running[buf] debe quedar libre')
   end)
   cleanup(buf, dir)
+end
+
+-- 5d ---------------------------------------------------------------------------
+
+-- Como with_fake, pero además recoge los eventos Progress de pandoc_dispatch
+-- en events ({ id, status, title, text }). El autocomando se borra siempre.
+local function with_progress(t, env, body)
+  local events = {}
+  local group = vim.api.nvim_create_augroup('test_pandoc_dispatch_progress', { clear = true })
+  vim.api.nvim_create_autocmd('Progress', {
+    group = group,
+    pattern = 'pandoc_dispatch',
+    callback = function(ev)
+      events[#events + 1] = {
+        id = ev.data.id,
+        status = ev.data.status,
+        title = ev.data.title,
+        text = table.concat(ev.data.text or {}),
+      }
+    end,
+  })
+
+  local ok, e = pcall(with_fake, t, env, function(notes)
+    body(events, notes)
+  end)
+  vim.api.nvim_del_augroup_by_id(group)
+  if not ok then
+    error(e, 0)
+  end
+end
+
+-- Exporta buf a html con env y devuelve los eventos de progreso y las notas.
+local function export_and_wait(t, buf, env)
+  local events, notes
+  with_progress(t, env, function(ev, n)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html')
+    t.ok(wait_free(buf), 'la exportación no terminó')
+    events, notes = ev, n
+  end)
+  return events, notes
+end
+
+-- Comprueba un final: dos eventos, mismo id, status y texto esperados.
+local function check_final(t, events, buf, status, text)
+  t.eq(#events, 2, 'se esperaban 2 eventos (running y final): ' .. show(events))
+  t.eq(events[2], { id = 'pandoc_dispatch.' .. buf, status = status, title = 'pandoc', text = text })
+end
+
+-- I15 ---------------------------------------------------------------------------
+suite.test_5d_01_running_al_lanzar = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+
+  with_progress(t, { FAKE_PANDOC_SLEEP = '0.3' }, function(events)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html')
+    t.eq(events[1], {
+      id = 'pandoc_dispatch.' .. buf, status = 'running', title = 'pandoc', text = 'html: exportando…',
+    })
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+  cleanup(buf, dir)
+end
+
+-- I16 ---------------------------------------------------------------------------
+suite.test_5d_02_exito_mismo_id = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local events = export_and_wait(t, buf, {})
+  cleanup(buf, dir)
+  check_final(t, events, buf, 'success', 'html: ok')
+end
+
+suite.test_5d_03_exito_con_avisos = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local events = export_and_wait(t, buf, { FAKE_PANDOC_STDERR = 'stderr/html_aviso_0.txt' })
+  cleanup(buf, dir)
+  check_final(t, events, buf, 'success', 'html: 1 aviso')
+end
+
+suite.test_5d_04_error_de_latex = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local events = export_and_wait(t, buf, {
+    FAKE_PANDOC_CODE = '43', FAKE_PANDOC_STDERR = 'stderr/pdf_latex_43.txt',
+  })
+  cleanup(buf, dir)
+  check_final(t, events, buf, 'failed', 'html: error de LaTeX')
+end
+
+suite.test_5d_05_timeout = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local events
+  with_progress(t, { FAKE_PANDOC_SLEEP = '5' }, function(ev)
+    pd._config.timeout = 200 -- with_fake lo restaura
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html')
+    t.ok(wait_free(buf), 'no terminó por timeout')
+    events = ev
+  end)
+  cleanup(buf, dir)
+  check_final(t, events, buf, 'failed', 'html: tiempo agotado')
+end
+
+suite.test_5d_06_cancelado_es_failed = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local events
+  with_progress(t, { FAKE_PANDOC_SLEEP = '5' }, function(ev)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html')
+    assert(pd._running[buf]):kill(15)
+    t.ok(wait_free(buf), 'no terminó al cancelar')
+    events = ev
+  end)
+  cleanup(buf, dir)
+  check_final(t, events, buf, 'failed', 'html: cancelado')
+end
+
+-- I17 ---------------------------------------------------------------------------
+suite.test_5d_07_sin_progreso_si_no_arranca = function(t)
+  local unnamed = vim.api.nvim_create_buf(true, false)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+
+  with_progress(t, {}, function(events)
+    vim.api.nvim_set_current_buf(unnamed)
+    pd.run('html') -- buffer sin fichero
+
+    pd._config.cmd = '/no/existe/pandoc' -- with_fake lo restaura
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html') -- ejecutable inexistente
+
+    vim.wait(100)
+    t.eq(events, {}, 'no debe haber progreso si la exportación no arranca')
+  end)
+  cleanup(unnamed)
+  cleanup(buf, dir)
+end
+
+-- I15 (un id por buffer) --------------------------------------------------------
+suite.test_5d_08_dos_buffers_dos_ids = function(t)
+  local b1, _, d1 = file_buffer('uno.md', { '# Uno' }, 'markdown')
+  local b2, _, d2 = file_buffer('dos.md', { '# Dos' }, 'markdown')
+
+  with_progress(t, { FAKE_PANDOC_SLEEP = '0.3' }, function(events)
+    vim.api.nvim_set_current_buf(b1)
+    pd.run('html')
+    vim.api.nvim_set_current_buf(b2)
+    pd.run('html')
+
+    t.eq(#events, 2, 'se esperaban dos running: ' .. show(events))
+    t.ok(events[1].id ~= events[2].id, 'dos buffers no pueden compartir id: ' .. show(events))
+    t.ok(wait_free(b1) and wait_free(b2), 'las exportaciones no terminaron')
+  end)
+  cleanup(b1, d1)
+  cleanup(b2, d2)
+end
+
+-- I18 ---------------------------------------------------------------------------
+suite.test_5d_09_sin_aviso_provisional = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local _, notes = export_and_wait(t, buf, {})
+  cleanup(buf, dir)
+  t.eq(notes, {}, 'el progreso sustituye a los avisos: ' .. show(notes))
 end
 
 return suite

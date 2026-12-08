@@ -11,3 +11,6 @@ dev/*.json
 
 # Etiquetas de ayuda generadas con :helptags
 doc/tags
+
+# ctags (local, cambia constantemente)
+/tags

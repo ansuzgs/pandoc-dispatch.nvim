@@ -14,6 +14,7 @@
 ---@field ext string                  -- 'html', 'pdf', 'docx', 'gfm.md'
 ---@field binary boolean              -- no se puede mandar a un buffer
 ---@field implicit_standalone boolean -- pandoc ya pone -s (pdf, docx)
+---@field standalone? boolean        -- argv pone siempre -s (latex: un .tex sin preámbulo no compila)
 
 ---@class pd.Request                  -- lo que pide el usuario
 ---@field path string                 -- ruta absoluta del fichero de entrada
@@ -31,7 +32,7 @@
 ---@field output? string              -- ruta absoluta de salida; nil en modo buffer
 
 ---@class pd.QfItem                   -- entrada de quickfix, aún sin el fichero absoluto
----@field type 'E'|'W'|''
+---@field type 'E'|'W'|'I'|''          -- I: una acción para el usuario (6.2)
 ---@field text string
 ---@field source? string             -- fichero según pandoc, relativo a su cwd (6.1)
 ---@field lnum? integer

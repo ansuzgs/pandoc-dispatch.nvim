@@ -248,7 +248,7 @@ local function finish(buf, target_id, c, res, input, open, cfg, log_path)
     items[#items + 1] = {
       -- G3: source es relativo a la carpeta donde corrió pandoc.
       filename = item.source and vim.fs.joinpath(c.cwd, item.source)
-        or (item.type ~= '' and input or nil),
+        or ((item.type == 'E' or item.type == 'W') and input or nil), -- X6: ni contexto ni acciones
       lnum = item.lnum,
       col = item.col,
       type = item.type,

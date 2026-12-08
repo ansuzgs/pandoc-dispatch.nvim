@@ -38,6 +38,14 @@ M.targets = {
     writer = 'gfm', ext = 'gfm.md',
     binary = false, implicit_standalone = false,
   },
+  {
+    -- Para depurar errores de LaTeX: el .tex que pandoc compila para el PDF.
+    -- ext 'latex.tex' y no 'tex', por la misma razón que 'gfm.md'.
+    -- standalone: sin preámbulo el .tex no compila y no sirve para depurar.
+    id = 'latex', key = 'l', label = 'LaTeX (.tex)',
+    writer = 'latex', ext = 'latex.tex',
+    binary = false, implicit_standalone = false, standalone = true,
+  },
 }
 
 -- filetype de Neovim -> reader de pandoc (--from). Un filetype que no esté

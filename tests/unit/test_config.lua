@@ -86,14 +86,14 @@ suite.test_05_nuevos_al_final_ordenados_por_id = function(t)
   end
   local cfg = resolve(t, { targets = targets })
   t.eq(ids(cfg.targets),
-    { 'html', 'pdf', 'docx', 'md', 'asciidoc', 'beamer', 'epub', 'man', 'odt', 'rtf', 'texto', 'zz' })
+    { 'html', 'pdf', 'docx', 'md', 'latex', 'asciidoc', 'beamer', 'epub', 'man', 'odt', 'rtf', 'texto', 'zz' })
   t.eq(by_id(cfg.targets, 'epub'), vim.tbl_extend('force', EPUB, { id = 'epub' }),
     'el nuevo lleva su id = la clave del mapa')
 end
 
 suite.test_06_false_quita = function(t)
   local cfg = resolve(t, { targets = { docx = false } })
-  t.eq(ids(cfg.targets), { 'html', 'pdf', 'md' })
+  t.eq(ids(cfg.targets), { 'html', 'pdf', 'md', 'latex' })
 end
 
 suite.test_07_toggles_mismas_reglas = function(t)
@@ -274,6 +274,17 @@ suite.test_21_lint_ordenado_por_msg = function(t)
   table.sort(sorted)
   t.eq(#msgs, 3, vim.inspect(out))
   t.eq(msgs, sorted, 'las entradas deben salir ordenadas por msg')
+end
+
+-- 6.2: standalone es un campo opcional de los destinos.
+suite.test_22_standalone_opcional = function(t)
+  local cfg, err = resolve(t, { targets = { html = { standalone = true } } })
+  t.eq({ err, cfg and by_id(cfg.targets, 'html').standalone }, { nil, true })
+  local bad, bad_err = resolve(t, { targets = { html = { standalone = 'sí' } } })
+  t.eq(bad, nil)
+  t.ok(has(bad_err, 'targets.html.standalone'), tostring(bad_err))
+  t.eq(lint(t, { targets = { html = { standalone = true } } }),
+    { { level = 'ok', msg = 'configuración válida' } }, 'standalone no es un campo desconocido')
 end
 
 return suite

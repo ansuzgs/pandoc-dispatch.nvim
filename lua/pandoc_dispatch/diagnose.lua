@@ -42,6 +42,24 @@
 --       gana source = <fichero>, lnum = N, col = M (errores de YAML y de
 --       sintaxis: pandoc no escribe log cuando falla así).
 --   Sin posición, los items no llevan source, lnum ni col.
+--   D11 Solo con 43 (LaTeX): antes de elegir la línea principal se quita el
+--       ruido de TeX: 'Error producing PDF.', 'Type X to quit…', 'or enter
+--       new name…', 'Enter file name:', '! Emergency stop.', '<read *>',
+--       'Type  H <return>…', '...' y 'See the … documentation for
+--       explanation.'. Las líneas 'l.NN …' se quedan.
+--   D12 Solo con 43: el prefijo de las continuaciones de un paquete,
+--       '(babel)   ', se quita.
+--   D13 Solo con 43: después del E van items { type = 'I' } con acciones:
+--       - "File `X' not found" → "falta X: sudo dnf install 'tex(X)'
+--         (TeX Live: tlmgr search --global --file X)"; summary 'falta X'.
+--       - "babel Error: Unknown option 'L'" → "falta el idioma L de babel:
+--         sudo dnf install 'tex(L.ldf)'"; summary 'falta el idioma L'.
+--       - "Undefined control sequence" → "comando LaTeX desconocido: mira la
+--         línea N del .tex" (N de la primera 'l.N …'; sin ella, sin "la
+--         línea N"); summary 'comando LaTeX desconocido'.
+--       - Siempre, la última: 'exporta a LaTeX (tecla l) con los mismos
+--         conmutadores para ver el .tex'.
+--       Orden de los items: E, acciones I, contexto ''.
 --
 -- parse no modifica sus argumentos.
 
@@ -91,22 +109,107 @@ local function main_line(ls, code)
   return ls[1] and 1 or nil
 end
 
--- D7: un item E con la línea más útil y el resto como contexto.
-local function errors(ls, code, summary)
-  local main = main_line(ls, code)
-  local text = summary
-  if main then
-    text = ls[main]
-    if text:sub(1, 2) == '! ' then
-      text = text:sub(3)
+-- D11: líneas de TeX que no dicen nada a quien escribe el documento.
+-- Se comparan sin los espacios iniciales.
+local TEX_NOISE = {
+  '^Error producing PDF%.$',
+  '^Type X to quit',
+  '^or enter new name',
+  '^Enter file name:',
+  '^! Emergency stop%.$',
+  '^<read %*>$',
+  '^Type%s+H <return>',
+  '^%.%.%.$',
+  '^See the .* documentation for explanation%.$',
+}
+
+local function is_noise(l)
+  for _, pattern in ipairs(TEX_NOISE) do
+    if l:find(pattern) then
+      return true
     end
   end
+  return false
+end
+
+-- D11, D12: el stderr de LaTeX sin ruido y sin el prefijo '(babel)   '.
+local function clean_tex(ls)
+  local out = {}
+  for _, l in ipairs(ls) do
+    l = l:gsub('^%s+', ''):gsub('^%(%a+%)%s+', '')
+    if not is_noise(l) then
+      out[#out + 1] = l
+    end
+  end
+  return out
+end
+
+local EXPORT_TEX = 'exporta a LaTeX (tecla l) con los mismos conmutadores para ver el .tex'
+
+-- D13: de la línea principal de un error de LaTeX a lo que el usuario puede
+-- hacer. Devuelve las acciones (la genérica siempre la última) y un summary
+-- más útil que 'error de LaTeX', o nil si el error no es uno conocido.
+---@param text string la línea principal, sin '! '
+---@param ls string[] las líneas ya limpias (para buscar 'l.N')
+---@return string[] actions
+---@return string|nil summary
+local function tex_actions(text, ls)
+  local file = text:match("File `(.-)' not found")
+  if file then
+    return {
+      ("falta %s: sudo dnf install 'tex(%s)' (TeX Live: tlmgr search --global --file %s)")
+        :format(file, file, file),
+      EXPORT_TEX,
+    }, 'falta ' .. file
+  end
+
+  local lang = text:match("babel Error: Unknown option '(.-)'")
+  if lang then
+    return {
+      ("falta el idioma %s de babel: sudo dnf install 'tex(%s.ldf)'"):format(lang, lang),
+      EXPORT_TEX,
+    }, 'falta el idioma ' .. lang
+  end
+
+  if text:find('Undefined control sequence', 1, true) then
+    local where
+    for _, l in ipairs(ls) do
+      where = where or l:match('^l%.(%d+)')
+    end
+    local action = 'comando LaTeX desconocido'
+    if where then
+      action = ('%s: mira la línea %s del .tex'):format(action, where)
+    end
+    return { action, EXPORT_TEX }, 'comando LaTeX desconocido'
+  end
+
+  return { EXPORT_TEX }, nil
+end
+
+-- D7: texto de la línea principal ('! ' fuera) o nil.
+local function main_text(ls, main)
+  local text = main and ls[main]
+  if text and text:sub(1, 2) == '! ' then
+    text = text:sub(3)
+  end
+  return text
+end
+
+-- D7: un item E con la línea más útil, las acciones (D13) y el contexto.
+local function errors(ls, code, summary)
+  local main = main_line(ls, code)
+  local text = main_text(ls, main) or summary
 
   local items = { { type = 'E', text = text } }
   -- D10: 'Error parsing YAML metadata at "doc.md" (line 1, column 1):'
   local source, lnum, col = text:match('at "(.-)" %(line (%d+), column (%d+)%)')
   if source then
     items[1].source, items[1].lnum, items[1].col = source, tonumber(lnum), tonumber(col)
+  end
+  if code == 43 then
+    for _, action in ipairs((tex_actions(text, ls))) do
+      items[#items + 1] = { type = 'I', text = action }
+    end
   end
   for i, l in ipairs(ls) do
     if i ~= main then
@@ -169,6 +272,11 @@ function M.parse(res, log)
   else
     -- D6
     summary = SUMMARY[res.code] or ('pandoc salió con código %d'):format(res.code)
+    if res.code == 43 then
+      ls = clean_tex(ls) -- D11, D12: ANTES de elegir la línea principal
+      local _, better = tex_actions(main_text(ls, main_line(ls, 43)) or '', ls)
+      summary = better or summary -- D13
+    end
   end
 
   return { ok = false, summary = summary, items = errors(ls, res.code, summary), cancelled = false }

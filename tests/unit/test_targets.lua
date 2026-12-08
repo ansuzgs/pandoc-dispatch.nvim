@@ -111,6 +111,11 @@ return {
         t.eq(toggle.needs_standalone, true, toggle.id .. '.needs_standalone')
       end
     end
+    for _, target in ipairs(t.load_pure(MOD).targets) do
+      if target.standalone ~= nil then
+        t.eq(target.standalone, true, target.id .. '.standalone (omitirlo, no escribir false)')
+      end
+    end
   end,
 
   -- Coherencia entre listas -------------------------------------------------
@@ -154,6 +159,20 @@ return {
     for _, target in ipairs(t.load_pure(MOD).targets) do
       table.insert(ids, target.id)
     end
-    t.eq(ids, { 'html', 'pdf', 'docx', 'md' })
+    t.eq(ids, { 'html', 'pdf', 'docx', 'md', 'latex' })
+  end,
+
+  -- 6.2: el destino para depurar errores de LaTeX.
+  test_destino_latex = function(t)
+    local latex
+    for _, target in ipairs(t.load_pure(MOD).targets) do
+      if target.id == 'latex' then
+        latex = target
+      end
+    end
+    t.eq(latex, {
+      id = 'latex', key = 'l', label = 'LaTeX (.tex)', writer = 'latex', ext = 'latex.tex',
+      binary = false, implicit_standalone = false, standalone = true,
+    })
   end,
 }

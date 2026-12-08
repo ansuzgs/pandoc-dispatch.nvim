@@ -139,6 +139,10 @@
 --       que no es JSON, log = nil: nunca un error.
 --   G3  Un item con source va a <cwd del comando>/<source>, con lnum y col.
 --       Sin source, como antes: el documento (E y W) o nada (contexto).
+--
+-- Paso 6.2: errores de LaTeX.
+--
+--   X6  Las acciones (type 'I') no llevan fichero: no apuntan a una línea.
 
 local pd = require('pandoc_dispatch')
 
@@ -643,7 +647,7 @@ suite.test_5d_04_error_de_latex = function(t)
     FAKE_PANDOC_CODE = '43', FAKE_PANDOC_STDERR = 'stderr/pdf_latex_43.txt',
   })
   cleanup(buf, dir)
-  check_final(t, events, buf, 'failed', 'html: error de LaTeX')
+  check_final(t, events, buf, 'failed', 'html: falta footnote.sty')
 end
 
 suite.test_5d_05_timeout = function(t)
@@ -825,9 +829,12 @@ suite.test_5e_03_contexto_sin_fichero = function(t)
 
   -- Sin esto, con la quickfix vacía el bucle no comprobaría nada.
   t.ok(#items > 1, 'se esperaban items de contexto: ' .. show(items))
+  -- Desde 6.2 hay también acciones (type 'I'): las comprueba 62_01.
   for i = 2, #items do
-    t.eq({ items[i].type, items[i].bufnr }, { '', 0 },
-      ('el item %d es contexto: sin tipo ni fichero'):format(i))
+    if items[i].type ~= 'I' then
+      t.eq({ items[i].type, items[i].bufnr }, { '', 0 },
+        ('el item %d es contexto: sin tipo ni fichero'):format(i))
+    end
   end
 end
 
@@ -1895,6 +1902,50 @@ suite.test_61_06_source_distinto_del_documento = function(t)
   t.eq(vim.uv.fs_realpath(vim.fs.dirname(first)), vim.uv.fs_realpath(dir), 'en la carpeta del documento')
   t.eq(vim.fs.basename(first), 'doc.md', 'el aviso con source va a ese fichero')
   t.eq(second, buf, 'el aviso sin source, al documento')
+end
+
+-- 6.2 --------------------------------------------------------------------------
+
+-- X6 ---------------------------------------------------------------------------
+suite.test_62_01_acciones_sin_fichero = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  export5e(t, buf, LATEX_43)
+  local items = vim.fn.getqflist()
+  reset_qf()
+  cleanup(buf, dir)
+
+  local got = {}
+  for _, it in ipairs(items) do
+    got[#got + 1] = { it.type, it.bufnr == buf, it.bufnr == 0 }
+  end
+  t.eq(got, {
+    { 'E', true, false },
+    { 'I', false, true },
+    { 'I', false, true },
+    { '', false, true },
+  })
+end
+
+-- De punta a punta: menú → l f → .tex con --standalone ---------------------------
+suite.test_62_02_menu_exporta_a_latex = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local dump = dir .. '/argv.txt'
+  with_fake(t, { FAKE_PANDOC_ARGV = dump }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.open()
+    feed('l')
+    feed('f')
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+  local argv = take_argv(dump)
+  local exists = vim.uv.fs_stat(dir .. '/notas.latex.tex') ~= nil
+  cleanup(buf, dir)
+
+  for _, a in ipairs({ '--to=latex', '--standalone', '--output=notas.latex.tex' }) do
+    t.ok(vim.tbl_contains(argv or {}, a), ('falta %s en %s'):format(a, vim.inspect(argv)))
+  end
+  t.ok(exists, 'el pandoc falso crea la salida: el fichero debe existir')
 end
 
 return suite

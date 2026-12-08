@@ -229,7 +229,7 @@ suite.test_28_keys_lista_todas_las_teclas = function(t)
   local fsm, catalog = load(t)
   t.eq(fsm.keys(catalog), {
     '-', '.', '<BS>', '<Esc>', '?',
-    'b', 'c', 'd', 'f', 'h', 'm', 'n', 'o', 'p', 'q', 's', 't',
+    'b', 'c', 'd', 'f', 'h', 'l', 'm', 'n', 'o', 'p', 'q', 's', 't',
   })
 end
 

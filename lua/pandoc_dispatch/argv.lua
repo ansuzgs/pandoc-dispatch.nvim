@@ -24,6 +24,8 @@
 --   R11 mode distinto de 'file' o 'buffer' → error; path sin nombre de
 --       fichero (acaba en '/') → error; writer pdf sin pdf_engine → error.
 --   R12 req.log (ruta) → --log=<ruta> justo antes de '--'. Sin log, nada.
+--   R13 Destino con standalone = true → --standalone siempre (en el sitio y
+--       una sola vez, como en R7): un .tex sin preámbulo no compila.
 --
 -- Orden canónico:
 --   pandoc --from=… --to=… [--standalone] [flags] [--pdf-engine=…] [--output=…] [--log=…] -- entrada
@@ -127,7 +129,7 @@ function M.build(req, targets, toggles)
     return req.toggles[toggle.id] and applies(toggle, target.writer)
   end
 
-  local want_standalone = false
+  local want_standalone = target.standalone == true -- R13
   for _, toggle in ipairs(toggles) do
     if is_on(toggle) and (toggle.flag == '--standalone' or toggle.needs_standalone) then
       want_standalone = true

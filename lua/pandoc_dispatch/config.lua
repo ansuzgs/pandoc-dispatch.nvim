@@ -109,6 +109,7 @@ local TARGET = {
   ext = { 'string' },
   binary = { 'boolean' },
   implicit_standalone = { 'boolean' },
+  standalone = { 'boolean', true },
 }
 
 local TOGGLE = {

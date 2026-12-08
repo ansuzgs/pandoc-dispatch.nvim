@@ -1,0 +1,4 @@
+Error producing PDF.
+! Undefined control sequence.
+l.56 \unacomandoquenoexiste
+

@@ -281,4 +281,20 @@ suite.test_30_log_justo_antes_del_separador = function(t)
   end
 end
 
+-- R13 ---------------------------------------------------------------------------
+suite.test_31_destino_standalone = function(t)
+  local argv = t.load_pure('pandoc_dispatch.argv')
+  local catalog = t.load_pure('pandoc_dispatch.targets')
+  local plain = argv.build(request({ target_id = 'latex' }), catalog.targets, catalog.toggles)
+  local both = argv.build(request({ target_id = 'latex', toggles = { standalone = true, toc = true } }),
+    catalog.targets, catalog.toggles)
+
+  t.eq(plain and plain.cmd, {
+    'pandoc', '--from=markdown', '--to=latex', '--standalone', '--output=ejemplo.latex.tex', '--', 'ejemplo.md',
+  })
+  t.eq(both and both.cmd, {
+    'pandoc', '--from=markdown', '--to=latex', '--standalone', '--toc', '--output=ejemplo.latex.tex', '--', 'ejemplo.md',
+  }, '--standalone una sola vez aunque el conmutador también lo pida')
+end
+
 return suite

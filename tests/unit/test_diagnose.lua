@@ -8,6 +8,8 @@
 local function E(text) return { type = 'E', text = text } end
 local function W(text) return { type = 'W', text = text } end
 local function C(text) return { type = '', text = text } end
+local function I(text) return { type = 'I', text = text } end
+local EXPORT_TEX = 'exporta a LaTeX (tecla l) con los mismos conmutadores para ver el .tex'
 
 local CASES = {
   -- Éxito (D1, D2, D3) -------------------------------------------------------
@@ -55,15 +57,12 @@ local CASES = {
     -- La línea útil es la que empieza por '! ', no la primera.
     name = '07_latex_43_real',
     res = { code = 43, signal = 0, fixture = 'stderr/pdf_latex_43.txt' },
-    ok = false, summary = 'error de LaTeX',
+    -- Desde 6.2 (D11, D13): sin el ruido de TeX y con las acciones.
+    ok = false, summary = 'falta footnote.sty',
     items = {
       E("LaTeX Error: File `footnote.sty' not found."),
-      C('Error producing PDF.'),
-      C('Type X to quit or <RETURN> to proceed,'),
-      C('or enter new name. (Default extension: sty)'),
-      C('Enter file name:'),
-      C('! Emergency stop.'),
-      C('<read *>'),
+      I("falta footnote.sty: sudo dnf install 'tex(footnote.sty)' (TeX Live: tlmgr search --global --file footnote.sty)"),
+      I(EXPORT_TEX),
       C([[l.87 \makesavenoteenv]]),
     },
   },
@@ -82,11 +81,12 @@ local CASES = {
     },
   },
   {
-    -- 43 sin ninguna línea '! ': se usa la primera.
+    -- 43 sin ninguna línea '! ': se usa la primera… después de quitar el
+    -- ruido (D11), así que 'Error producing PDF.' no cuenta.
     name = '10_latex_43_sin_linea_con_exclamacion',
     res = { code = 43, signal = 0, stderr = 'Error producing PDF.\nalgo raro\n' },
     ok = false, summary = 'error de LaTeX',
-    items = { E('Error producing PDF.'), C('algo raro') },
+    items = { E('algo raro'), I(EXPORT_TEX) },
   },
 
   -- Errores genéricos (D6, D7) -------------------------------------------------
@@ -217,6 +217,64 @@ suite.test_22_parse_no_modifica_el_log = function(t)
   local before = vim.deepcopy(log)
   diagnose.parse(res, log)
   t.eq(log, before)
+end
+
+-- D11–D13 (6.2) ---------------------------------------------------------------------
+
+local function parse43(t, fixture)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  return diagnose.parse({ code = 43, signal = 0, stderr = t.fixture(fixture) })
+end
+
+suite.test_23_babel = function(t)
+  local d = parse43(t, 'stderr/pdf_babel_43.txt')
+  t.eq(d.summary, 'falta el idioma basque')
+  t.eq(d.items, {
+    E("Package babel Error: Unknown option 'basque'."),
+    I("falta el idioma basque de babel: sudo dnf install 'tex(basque.ldf)'"),
+    I(EXPORT_TEX),
+    C('Suggested actions:'),
+    C('* Make sure you haven’t misspelled it'),
+    C("* Check in the babel manual that it's supported"),
+    C("* If supported and it's a language, you may"),
+    C('need in some distributions a separate'),
+    C('installation'),
+    C('* If installed, check there isn’t an old'),
+    C('version of the required files in your system'),
+    C("* If it's an unsupported language, create it with"),
+    C([[\babelprovide(see the manual).]]),
+    C([[l.4330 \bbl@tempb]]),
+  })
+end
+
+suite.test_24_comando_desconocido = function(t)
+  local d = parse43(t, 'stderr/pdf_undefined_43.txt')
+  t.eq(d.summary, 'comando LaTeX desconocido')
+  t.eq(d.items, {
+    E('Undefined control sequence.'),
+    I('comando LaTeX desconocido: mira la línea 56 del .tex'),
+    I(EXPORT_TEX),
+    C([[l.56 \unacomandoquenoexiste]]),
+  })
+end
+
+suite.test_25_comando_desconocido_sin_linea = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local d = diagnose.parse({ code = 43, signal = 0, stderr = '! Undefined control sequence.\n' })
+  t.eq(d.items, { E('Undefined control sequence.'), I('comando LaTeX desconocido'), I(EXPORT_TEX) })
+end
+
+suite.test_26_otro_error_de_latex = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local d = diagnose.parse({ code = 43, signal = 0, stderr = 'Error producing PDF.\n! Algo raro.\nl.3 foo\n' })
+  t.eq(d.summary, 'error de LaTeX')
+  t.eq(d.items, { E('Algo raro.'), I(EXPORT_TEX), C('l.3 foo') })
+end
+
+suite.test_27_el_ruido_solo_se_quita_en_43 = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local d = diagnose.parse({ code = 2, signal = 0, stderr = 'Error producing PDF.\nEnter file name:\n(babel) x\n' })
+  t.eq(d.items, { E('Error producing PDF.'), C('Enter file name:'), C('(babel) x') })
 end
 
 return suite

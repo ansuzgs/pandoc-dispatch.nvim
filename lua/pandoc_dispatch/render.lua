@@ -22,7 +22,8 @@
 --   R2  Títulos de la sección de conmutadores: root → 'Conmutadores  (-)';
 --       toggles → 'Conmutadores: pulsa una tecla'; group → 'Conmutadores'.
 --   R3  Sección de abajo: en root y toggles, título 'Exportar' y un destino
---       por línea (orden del catálogo); en group, título = label del destino
+--       por línea (orden del catálogo) y, la última, 'x  Otro formato…' (7.3,
+--       con su Key como un destino más); en group, título = label del destino
 --       y los modos f 'a fichero', o 'a fichero y abrir', b 'a buffer'.
 --   R4  Resaltado:
 --         PandocDispatchTitle  el texto del título (sin el espacio inicial)
@@ -142,6 +143,7 @@ function M.render(state, catalog, applies)
     for _, t in ipairs(catalog.targets) do
       item(t.key, t.label)
     end
+    item('x', 'Otro formato…') -- R3, 7.3
   end
 
   return { lines = lines, highlights = highlights }

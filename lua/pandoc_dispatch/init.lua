@@ -165,6 +165,29 @@ function M._command_for(buf, target_id, opts)
   return { cmd = cmd, cwd = built.cwd, output = built.output }
 end
 
+-- O6: la 'x' del menú. El menú ya está cerrado y el buffer actual es el
+-- documento: M.run lo encontrará igual que con un destino del catálogo.
+---@param cfg pd.Config
+---@param toggles table<string, boolean>
+local function pick_other_format(cfg, toggles)
+  local set, err = M.output_formats(cfg.cmd)
+  if not set then
+    notify(err, vim.log.levels.ERROR)
+    return
+  end
+  local names = vim.tbl_keys(set)
+  table.sort(names)
+  vim.ui.select(names, { prompt = 'Formato de salida' }, function(format)
+    if not format then
+      return -- cancelado
+    end
+    M.run('x:' .. format, {
+      target = require('pandoc_dispatch.formats').target_for(format),
+      toggles = toggles,
+    })
+  end)
+end
+
 local function not_implemented(what)
   vim.notify('pandoc-dispatch: ' .. what .. ' sin implementar', vim.log.levels.WARN)
 end
@@ -195,6 +218,8 @@ function M.open()
     on_action = function(action)
       if action.kind == 'run' then
         M.run(action.target, { mode = action.mode, toggles = action.toggles })
+      elseif action.kind == 'other' then
+        pick_other_format(cfg, action.toggles or {})
       elseif action.kind == 'repeat' then
         M.repeat_last() -- por M: se puede sustituir (tests, y setup en fase 5)
       elseif action.kind == 'help' then
@@ -346,7 +371,7 @@ end
 -- 5c: exporta el buffer actual a target_id en segundo plano.
 -- 4.5: opts = { mode = 'file'|'open'|'buffer', toggles } (ver I29–I33).
 ---@param target_id string
----@param opts? { mode?: string, toggles?: table<string, boolean> }
+---@param opts? { mode?: string, toggles?: table<string, boolean>, target?: pd.Target }
 function M.run(target_id, opts)
   opts = opts or {}
   -- Se fija aquí: cuando pandoc termine, el usuario puede estar en otro buffer.
@@ -358,6 +383,12 @@ function M.run(target_id, opts)
   if not cfg then
     notify(cfg_err, vim.log.levels.ERROR)
     return
+  end
+  -- O5: un destino sintetizado (la 'x' del menú) vale solo para esta
+  -- exportación. Copias: la lista de la configuración no cambia.
+  if opts.target then
+    cfg = vim.tbl_extend('force', {}, cfg)
+    cfg.targets = vim.list_extend(vim.list_slice(cfg.targets), { opts.target })
   end
 
   if running[buf] then
@@ -414,7 +445,10 @@ function M.run(target_id, opts)
   running[buf] = handle
   -- S1: solo aquí, cuando el proceso ya arrancó. opts.mode tal cual (nil
   -- incluido): repetir un 'run html' sigue respetando el open de la configuración.
-  last[buf] = { target = target_id, mode = opts.mode, toggles = vim.deepcopy(toggles) }
+  -- O5: target_def para que repeat_last pueda volver a sintetizarlo.
+  last[buf] = {
+    target = target_id, mode = opts.mode, toggles = vim.deepcopy(toggles), target_def = opts.target,
+  }
   -- Solo ahora: si no arrancó, un 'running' se quedaría para siempre.
   progress(buf, target_id, 'running', 'exportando…')
 end
@@ -427,7 +461,7 @@ function M.repeat_last()
     notify('no hay ninguna exportación anterior en este buffer (:PandocDispatch)', vim.log.levels.INFO)
     return
   end
-  M.run(l.target, { mode = l.mode, toggles = l.toggles })
+  M.run(l.target, { mode = l.mode, toggles = l.toggles, target = l.target_def })
 end
 
 -- 5f: cancela la exportación del buffer actual.

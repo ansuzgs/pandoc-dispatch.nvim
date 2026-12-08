@@ -165,6 +165,18 @@
 --       M._formats[cmd] (la MISMA tabla siempre, para los tests). Si falla
 --       (no ejecutable, código ≠ 0, tiempo agotado) → nil y un mensaje que
 --       dice qué pasó, y no se guarda: la siguiente llamada lo reintenta.
+--
+-- Paso 7.3: la 'x' del menú, otro formato.
+--
+--   O5  M.run(target_id, opts) acepta opts.target (un pd.Target, el de
+--       formats.target_for): vale para ESA exportación, como si estuviera en
+--       el catálogo, sin cambiar la configuración. last[buf] lo guarda
+--       (last[buf].target_def), así que repeat_last repite el mismo formato.
+--   O6  La acción 'other' del menú: output_formats(cfg.cmd); si falla, ERROR
+--       con el motivo y nada más. Si no, vim.ui.select(formatos ordenados,
+--       { prompt = 'Formato de salida' }, …). Cancelar (nil) no hace nada;
+--       elegir f → M.run('x:' .. f, { target = formats.target_for(f),
+--       toggles = los de la acción }) (sin mode: manda el open de la config).
 
 local pd = require('pandoc_dispatch')
 
@@ -2159,6 +2171,150 @@ suite.test_72_04_no_ejecutable = function(t)
   t.eq(set, nil)
   t.ok(type(err) == 'string' and err:find('/no/existe/pandoc', 1, true), tostring(err))
   clear_formats()
+end
+
+-- 7.3 ---------------------------------------------------------------------------
+
+-- Sustituye vim.ui.select: registra lo que recibe y contesta choice.
+local function with_select(choice, body)
+  local real = vim.ui.select
+  local calls = {}
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.ui.select = function(items, opts, on_choice)
+    calls[#calls + 1] = { items = items, prompt = opts and opts.prompt }
+    on_choice(choice, choice and vim.fn.index(items, choice) + 1 or nil)
+  end
+  local ok, e = pcall(body, calls)
+  vim.ui.select = real
+  if not ok then
+    error(e, 0)
+  end
+  return calls
+end
+
+-- Abre el menú en buf y pulsa keys (con el pandoc falso ya puesto).
+local function menu_keys(buf, keys)
+  vim.api.nvim_set_current_buf(buf)
+  pd.open()
+  for _, k in ipairs(keys) do
+    feed(k)
+  end
+end
+
+-- O6 ---------------------------------------------------------------------------
+suite.test_73_01_select_recibe_los_formatos_ordenados = function(t)
+  clear_formats()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local dump = dir .. '/argv.txt'
+  local calls
+  with_fake(t, { FAKE_PANDOC_ARGV = dump }, function()
+    calls = with_select(nil, function()
+      menu_keys(buf, { 'x' })
+    end)
+  end)
+  -- last se fija al lanzar, síncrono; el volcado del falso podría no llegar
+  -- a escribirse si with_fake lo mata antes.
+  local launched = vim.fn.filereadable(dump) == 1 or (pd._last[buf] ~= nil)
+  cleanup(buf, dir)
+  clear_formats()
+
+  local expected = vim.split(vim.trim(t.fixture('stdout/list_output_formats.txt')), '\n')
+  table.sort(expected)
+  t.eq(#calls, 1, 'una llamada a vim.ui.select')
+  t.eq(calls[1] and calls[1].items, expected)
+  t.eq(calls[1] and calls[1].prompt, 'Formato de salida')
+  t.eq(float_count(), 0, 'el menú se cerró')
+  t.ok(not launched, 'cancelar no lanza pandoc')
+end
+
+suite.test_73_02_elegir_exporta_con_los_conmutadores = function(t)
+  clear_formats()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local dump = dir .. '/argv.txt'
+  with_fake(t, { FAKE_PANDOC_ARGV = dump }, function()
+    with_select('revealjs', function()
+      menu_keys(buf, { '-', 't', 'x' })
+    end)
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+  local argv = take_argv(dump)
+  local exists = vim.uv.fs_stat(dir .. '/notas.revealjs.html') ~= nil
+  cleanup(buf, dir)
+  clear_formats()
+
+  t.eq(vim.list_slice(without_log(argv) or {}, 2), {
+    -- toc lleva needs_standalone: --standalone también con un destino sintetizado.
+    '--from=markdown', '--to=revealjs', '--standalone', '--toc', '--output=notas.revealjs.html', '--', 'notas.md',
+  })
+  t.ok(exists, 'el fichero de salida existe')
+end
+
+suite.test_73_03_lista_que_falla = function(t)
+  clear_formats()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local notes, calls
+  with_fake(t, { FAKE_PANDOC_CODE = '3' }, function(n)
+    notes = n
+    calls = with_select('html', function()
+      menu_keys(buf, { 'x' })
+    end)
+  end)
+  cleanup(buf, dir)
+  clear_formats()
+
+  t.eq(#calls, 0, 'sin lista no hay select')
+  t.ok(find_note(notes, vim.log.levels.ERROR, 'list-output-formats'), show(notes))
+end
+
+-- O5 ---------------------------------------------------------------------------
+suite.test_73_04_repeat_repite_el_formato = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local dump = dir .. '/argv.txt'
+  local target = require('pandoc_dispatch.formats').target_for('org')
+  with_fake(t, { FAKE_PANDOC_ARGV = dump }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('x:org', { target = target, toggles = {} })
+    t.ok(wait_free(buf), 'la primera no terminó')
+    take_argv(dump)
+    pd.repeat_last()
+    t.ok(wait_free(buf), 'la repetida no terminó')
+  end)
+  local argv = take_argv(dump)
+  cleanup(buf, dir)
+
+  t.eq(vim.list_slice(without_log(argv) or {}, 2), {
+    '--from=markdown', '--to=org', '--output=notas.org.org', '--', 'notas.md',
+  })
+end
+
+suite.test_73_05_no_cambia_la_configuracion = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local ids_before, ids_after
+  local function ids()
+    return vim.tbl_map(function(tg) return tg.id end, assert(require('pandoc_dispatch.config').get()).targets)
+  end
+  with_fake(t, {}, function()
+    ids_before = ids()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('x:rst', { target = require('pandoc_dispatch.formats').target_for('rst') })
+    t.ok(wait_free(buf), 'la exportación no terminó')
+    ids_after = ids()
+  end)
+  cleanup(buf, dir)
+
+  t.eq(ids_after, ids_before)
+end
+
+suite.test_73_06_sin_target_un_id_x_es_desconocido = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local notes
+  with_fake(t, {}, function(n)
+    notes = n
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('x:rst')
+  end)
+  cleanup(buf, dir)
+  t.ok(find_note(notes, vim.log.levels.ERROR, 'x:rst'), show(notes))
 end
 
 return suite

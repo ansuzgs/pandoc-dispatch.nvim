@@ -64,4 +64,49 @@ suite.test_07_no_modifica = function(t)
   t.eq({ targets, set }, before)
 end
 
+-- W3 ---------------------------------------------------------------------------
+suite.test_08_target_binario = function(t)
+  local f = load(t)
+  t.eq(f.target_for('docx'), {
+    id = 'x:docx', key = 'x', label = 'docx', writer = 'docx', ext = 'docx',
+    binary = true, implicit_standalone = true,
+  })
+  local exts = {}
+  for _, name in ipairs({ 'odt', 'pptx', 'pdf', 'epub', 'epub2', 'epub3', 'chunkedhtml' }) do
+    local tg = f.target_for(name)
+    exts[#exts + 1] = { name, tg.ext, tg.binary, tg.implicit_standalone }
+  end
+  t.eq(exts, {
+    { 'odt', 'odt', true, true }, { 'pptx', 'pptx', true, true }, { 'pdf', 'pdf', true, true },
+    { 'epub', 'epub', true, true }, { 'epub2', 'epub', true, true }, { 'epub3', 'epub', true, true },
+    { 'chunkedhtml', 'zip', true, true },
+  })
+end
+
+suite.test_09_target_texto = function(t)
+  local f = load(t)
+  t.eq(f.target_for('revealjs'), {
+    id = 'x:revealjs', key = 'x', label = 'revealjs', writer = 'revealjs', ext = 'revealjs.html',
+    binary = false, implicit_standalone = false,
+  })
+  local got = {}
+  for _, name in ipairs({ 'html5', 'beamer', 'commonmark_x', 'markdown_strict', 'asciidoctor', 'typst',
+    'org', 'rst', 'docbook5', 'jats_archiving', 'texinfo', 'zimwiki' }) do
+    got[#got + 1] = f.target_for(name).ext
+  end
+  t.eq(got, { 'html5.html', 'beamer.tex', 'commonmark_x.md', 'markdown_strict.md', 'asciidoctor.adoc',
+    'typst.typ', 'org.org', 'rst.rst', 'docbook5.xml', 'jats_archiving.xml', 'texinfo.texi', 'zimwiki.txt' })
+end
+
+-- Ningún formato de texto de la lista real puede pisar la entrada.
+suite.test_10_texto_siempre_con_prefijo = function(t)
+  local f = load(t)
+  for name in pairs(f.parse(t.fixture('stdout/list_output_formats.txt'))) do
+    local tg = f.target_for(name)
+    if not tg.binary then
+      t.eq(tg.ext:sub(1, #name + 1), name .. '.', name)
+    end
+  end
+end
+
 return suite

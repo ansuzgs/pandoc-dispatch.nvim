@@ -4,6 +4,7 @@
 --
 -- parse(stdout)          → table<string, true>   conjunto de formatos
 -- unknown(targets, set)  → pd.Target[]           destinos sin writer en set
+-- target_for(format)     → pd.Target             destino para la 'x' del menú
 --
 -- Contrato (cada regla tiene al menos un caso en tests/unit/test_formats.lua):
 --
@@ -12,6 +13,18 @@
 --   W2  unknown: los destinos cuyo writer, sin extensiones ('markdown+smart',
 --       'gfm-raw_html+x' → 'markdown', 'gfm'), no está en set. En el orden
 --       del catálogo; los mismos objetos de targets, no copias.
+--   W3  target_for(f): { id = 'x:' .. f, key = 'x', label = f, writer = f,
+--       ext, binary, implicit_standalone }.
+--       Binarios (binary = true, implicit_standalone = true): docx, odt,
+--       pptx, pdf con ext igual al formato; epub, epub2, epub3 → 'epub';
+--       chunkedhtml (un zip) → 'zip'.
+--       El resto es texto (binary = false, implicit_standalone = false) con
+--       ext = f .. '.' .. extensión típica, para no pisar nunca la entrada
+--       (como 'gfm.md'): html, html4, html5, revealjs, slidy, s5, dzslides,
+--       slideous → html; latex, beamer, context → tex; markdown*, gfm,
+--       commonmark* → md; asciidoc* → adoc; typst → typ; org, rst, man, ms,
+--       json, ipynb, icml, opml, fb2 → el propio nombre; docbook*, jats*,
+--       tei → xml; texinfo → texi; cualquier otro → txt.
 --
 -- Ninguna función modifica sus argumentos.
 
@@ -42,6 +55,56 @@ function M.unknown(targets, set)
     end
   end
   return out
+end
+
+-- W3: binarios → su extensión de fichero.
+local BINARY = {
+  docx = 'docx', odt = 'odt', pptx = 'pptx', pdf = 'pdf',
+  epub = 'epub', epub2 = 'epub', epub3 = 'epub',
+  chunkedhtml = 'zip', -- un zip con las páginas
+}
+
+-- W3: texto → extensión típica. Patrones, en orden: varias familias son
+-- prefijos (markdown_strict, commonmark_x, docbook5, jats_archiving…).
+local TEXT_EXT = {
+  { '^html', 'html' }, { '^revealjs$', 'html' }, { '^slidy$', 'html' },
+  { '^s5$', 'html' }, { '^dzslides$', 'html' }, { '^slideous$', 'html' },
+  { '^latex$', 'tex' }, { '^beamer$', 'tex' }, { '^context$', 'tex' },
+  { '^markdown', 'md' }, { '^gfm$', 'md' }, { '^commonmark', 'md' },
+  { '^asciidoc', 'adoc' }, { '^typst$', 'typ' },
+  { '^docbook', 'xml' }, { '^jats', 'xml' }, { '^tei$', 'xml' },
+  { '^texinfo$', 'texi' },
+}
+
+-- W3: los que usan su propio nombre como extensión.
+local OWN_NAME = {
+  org = true, rst = true, man = true, ms = true, json = true,
+  ipynb = true, icml = true, opml = true, fb2 = true,
+}
+
+local function text_ext(format)
+  for _, rule in ipairs(TEXT_EXT) do
+    if format:find(rule[1]) then
+      return rule[2]
+    end
+  end
+  return OWN_NAME[format] and format or 'txt'
+end
+
+---@param format string
+---@return pd.Target
+function M.target_for(format)
+  local binary = BINARY[format] ~= nil
+  return {
+    id = 'x:' .. format,
+    key = 'x',
+    label = format,
+    writer = format,
+    -- Texto: '<formato>.<ext>', como gfm.md: nunca pisa la entrada.
+    ext = binary and BINARY[format] or (format .. '.' .. text_ext(format)),
+    binary = binary,
+    implicit_standalone = binary, -- pandoc ya hace -s en los binarios
+  }
 end
 
 return M

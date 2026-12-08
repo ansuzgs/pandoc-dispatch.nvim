@@ -28,7 +28,7 @@
 --   U6  Acciones. Quien decide si el menú se cierra es la FSM (screen):
 --         warn            → vim.notify(msg, WARN)
 --         screen 'closed' → CIERRA PRIMERO y después on_action(action) si es
---                           run o repeat, para que el buffer actual sea el
+--                           run, repeat u other (7.3), para que el buffer actual sea el
 --                           documento (close no llama a on_action)
 --         si no           → on_action(action) si es help, y repinta
 --   U7  WinLeave del menú → se cierra, sin on_action.
@@ -54,7 +54,7 @@ local LINKS = {
 }
 
 -- Acciones que no son de la UI: se entregan a quien abrió el menú.
-local FORWARD = { run = true, ['repeat'] = true, help = true }
+local FORWARD = { run = true, ['repeat'] = true, help = true, other = true } -- other: 7.3
 
 -- El menú abierto, si hay uno (U8).
 ---@type pd.Menu?

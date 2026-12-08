@@ -53,10 +53,10 @@
 ---@field toggles table<string, boolean>
 
 ---@class pd.MenuAction               -- lo que la UI debe hacer tras una tecla
----@field kind 'none'|'close'|'run'|'repeat'|'help'|'warn'
+---@field kind 'none'|'close'|'run'|'repeat'|'help'|'warn'|'other'
 ---@field target? string              -- run
 ---@field mode? 'file'|'open'|'buffer' -- run
----@field toggles? table<string, boolean> -- run (copia)
+---@field toggles? table<string, boolean> -- run y other (copia)
 ---@field msg? string                 -- warn
 
 ---@class pd.MenuOpts                 -- argumento de ui.open

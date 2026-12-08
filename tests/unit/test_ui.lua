@@ -235,4 +235,16 @@ suite.test_11_tamano_en_celdas_de_pantalla = function(t)
   t.eq({ cfg.width, cfg.height }, { widest + 2, #lines })
 end
 
+-- U6 (7.3): other también llega, con el menú ya cerrado ----------------------------
+suite.test_12_x_cierra_y_pasa_other = function(t)
+  local doc = reset()
+  local menu, actions = open(nil, { toc = true })
+  feed('x')
+
+  t.ok(not vim.api.nvim_win_is_valid(menu.win), 'el menú debe cerrarse')
+  t.eq(#actions, 1, 'on_action debe llamarse una vez')
+  t.eq(actions[1] and actions[1].action, { kind = 'other', toggles = { toc = true } })
+  t.eq(actions[1] and actions[1].buf, doc, 'con el DOCUMENTO como buffer actual')
+end
+
 return suite

@@ -14,6 +14,7 @@
 --   { kind = 'run', target = id, mode = 'file'|'open'|'buffer', toggles = {…} }
 --   { kind = 'repeat' }
 --   { kind = 'help' }
+--   { kind = 'other', toggles = {…} }                 -- 7.3: otro formato
 --   { kind = 'warn', msg = '…' }
 --
 -- Contrato (cada regla tiene al menos un caso en tests/unit/test_fsm.lua):
@@ -38,13 +39,15 @@
 --   F14 keys(catalog) → lista ordenada y sin repetir de TODAS las teclas que
 --       la FSM entiende (especiales, modos y las del catálogo). La UI hace un
 --       keymap por cada una.
+--   F15 (7.3) root, 'x' → closed, { kind = 'other', toggles = COPIA }: quien
+--       abrió el menú pregunta el formato. 'x' es una tecla especial.
 
 local M = {}
 
 -- Teclas de la propia FSM (las del catálogo se añaden en keys()).
 local CLOSE = { q = true, ['<Esc>'] = true }
 local MODES = { f = 'file', o = 'open', b = 'buffer' } -- F5: tecla → modo
-local SPECIAL = { 'q', '<Esc>', '<BS>', '-', '.', '?' }
+local SPECIAL = { 'q', '<Esc>', '<BS>', '-', '.', '?', 'x' }
 
 -- Una tabla nueva cada vez: una constante compartida se podría modificar
 -- desde fuera y cambiaría para todas las llamadas.
@@ -95,6 +98,9 @@ local function step_root(state, key, catalog)
     return new_state('closed', state.toggles), { kind = 'repeat' } -- F9
   elseif key == '?' then
     return new_state('root', state.toggles), { kind = 'help' } -- F9
+  elseif key == 'x' then
+    -- F15: el formato lo pregunta quien abrió el menú, con el menú cerrado.
+    return new_state('closed', state.toggles), { kind = 'other', toggles = copy(state.toggles) }
   end
 
   local target = find_by(catalog.targets, 'key', key) -- F4, F11

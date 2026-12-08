@@ -8,7 +8,7 @@
 local MOD = 'pandoc_dispatch.targets'
 
 -- Teclas que el menú usa para sí mismo (fase 4): ningún elemento puede usarlas.
-local RESERVED_KEYS = { q = true, ['?'] = true, ['.'] = true, ['-'] = true }
+local RESERVED_KEYS = { q = true, ['?'] = true, ['.'] = true, ['-'] = true, x = true } -- x: 7.3
 
 -- Extensiones de ficheros de ENTRADA habituales: si un destino escribe con una
 -- de ellas, exportar un fichero de ese tipo lo sobrescribiría (lo comprobamos

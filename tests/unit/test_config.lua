@@ -233,9 +233,11 @@ end
 
 -- L6 ---------------------------------------------------------------------------
 suite.test_17_lint_destino_con_tecla_reservada = function(t)
-  local out = lint(t, { targets = { a = target('q'), b = target('-'), c = target('.'), d = target('?') } })
-  t.eq(levels(out), { 'error', 'error', 'error', 'error' }, vim.inspect(out))
-  for i, id in ipairs({ 'a', 'b', 'c', 'd' }) do
+  local out = lint(t, { targets = {
+    a = target('q'), b = target('-'), c = target('.'), d = target('?'), e = target('x'), -- x: 7.3
+  } })
+  t.eq(levels(out), { 'error', 'error', 'error', 'error', 'error' }, vim.inspect(out))
+  for i, id in ipairs({ 'a', 'b', 'c', 'd', 'e' }) do
     t.ok(has(out[i].msg, 'targets.' .. id, 'reservada'), out[i].msg)
   end
 end

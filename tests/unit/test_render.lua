@@ -56,6 +56,7 @@ local ROOT_LINES = {
   '   d  Word (docx)',
   '   m  Markdown (GFM)',
   '   l  LaTeX (.tex)',
+  '   x  Otro formato…', -- 7.3
 }
 
 local suite = {}
@@ -84,6 +85,7 @@ suite.test_02_root_resaltado_completo = function(t)
     { 9, 3, 4, KEY },
     { 10, 3, 4, KEY },
     { 11, 3, 4, KEY },
+    { 12, 3, 4, KEY },
   }))
 end
 

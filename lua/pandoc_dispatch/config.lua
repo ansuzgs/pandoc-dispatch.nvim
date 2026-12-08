@@ -241,10 +241,10 @@ function M.resolve(user)
 end
 
 -- Teclas que el menú ya usa en cada pantalla, antes de mirar el catálogo
--- (fsm.step): en root, q - . ? (y <Esc>, <BS>, que no caben en un carácter);
+-- (fsm.step): en root, q - . ? x (y <Esc>, <BS>, que no caben en un carácter);
 -- en toggles solo q. Los modos f o b solo existen dentro del grupo.
 local RESERVED = {
-  targets = { q = true, ['-'] = true, ['.'] = true, ['?'] = true },
+  targets = { q = true, ['-'] = true, ['.'] = true, ['?'] = true, x = true },
   toggles = { q = true },
 }
 

@@ -229,8 +229,26 @@ suite.test_28_keys_lista_todas_las_teclas = function(t)
   local fsm, catalog = load(t)
   t.eq(fsm.keys(catalog), {
     '-', '.', '<BS>', '<Esc>', '?',
-    'b', 'c', 'd', 'f', 'h', 'l', 'm', 'n', 'o', 'p', 'q', 's', 't',
+    'b', 'c', 'd', 'f', 'h', 'l', 'm', 'n', 'o', 'p', 'q', 's', 't', 'x',
   })
+end
+
+-- F15 (7.3) --------------------------------------------------------------------------
+suite.test_29_x_otro_formato = function(t)
+  local fsm, catalog = load(t)
+  local s0 = fsm.initial({ toc = true })
+  local s1, action = fsm.step(s0, 'x', catalog)
+  t.eq(s1, { screen = 'closed', toggles = { toc = true } })
+  t.eq(action, { kind = 'other', toggles = { toc = true } })
+  t.ok(action.toggles ~= s0.toggles and action.toggles ~= s1.toggles, 'una copia propia')
+end
+
+suite.test_30_x_solo_en_root = function(t)
+  local fsm, catalog = load(t)
+  for _, keys in ipairs({ { '-', 'x' }, { 'h', 'x' } }) do
+    local state, action = play(fsm, catalog, keys)
+    t.ok(state.screen ~= 'closed' and action.kind == 'warn', vim.inspect({ keys, state, action }))
+  end
 end
 
 return suite

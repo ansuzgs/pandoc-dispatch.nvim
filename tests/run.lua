@@ -196,6 +196,17 @@ local function new_t()
     return mod
   end
 
+  -- Contenido exacto de tests/fixtures/<name> ('rb': sin tocar los bytes).
+  function t.fixture(name)
+    local f, err = io.open(ROOT .. '/tests/fixtures/' .. name, 'rb')
+    if not f then
+      error(ASSERT .. 'no se puede leer el fixture: ' .. tostring(err), 2)
+    end
+    local data = f:read('*a')
+    f:close()
+    return data
+  end
+
   return t
 end
 

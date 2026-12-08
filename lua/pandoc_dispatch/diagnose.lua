@@ -1,0 +1,136 @@
+-- diagnose.lua — traduce el resultado de pandoc a algo que entienda una persona.
+-- Módulo PURO: sin vim, io, os ni require.
+--
+-- Contrato de parse(res) → pd.Diagnosis
+-- res tiene la forma de vim.SystemCompleted: { code, signal, stderr }.
+-- (cada regla tiene al menos un caso en tests/unit/test_diagnose.lua):
+--
+--   D1  ok = (code == 0 y signal == 0). OJO: al cancelar con kill(15),
+--       vim.system da code = 0 y signal = 15, así que eso NO es éxito.
+--   D2  stderr puede ser nil o ''; se trata igual. Las líneas se parten por
+--       '\n', se les quitan los espacios finales y se ignoran las vacías.
+--   D3  Éxito sin stderr: summary = 'ok', items = {}.
+--   D4  Éxito con stderr: cada aviso es un item { type = 'W' }.
+--       Una línea que NO empieza por espacio abre un aviso nuevo; una que
+--       empieza por espacio continúa el anterior (se une con un espacio y
+--       sin los espacios iniciales). Al principio se quita '[WARNING] '.
+--       summary = '1 aviso' o 'N avisos'.
+--   D5  Señal: code 124 → 'tiempo agotado' (timeout de vim.system); otro
+--       code → 'cancelado', con items = {} (lo pidió el usuario).
+--   D6  Código distinto de 0, sin señal; summary según el código:
+--         43 → 'error de LaTeX'
+--         47 → 'motor de PDF no encontrado'
+--          6 → 'opción no válida'
+--          N → 'pandoc salió con código N'
+--   D7  Items de un error (D5 timeout y D6):
+--       - el primero es { type = 'E' } con la línea más útil del stderr:
+--         con 43, la primera que empieza por '! ' (sin el '! ');
+--         en otro caso, la primera línea. Sin líneas → el summary.
+--       - después, el resto de líneas del stderr como { type = '' }, en
+--         orden, sin espacios iniciales y sin repetir la que ya se usó en
+--         el primer item.
+--
+-- parse no modifica su argumento.
+
+local M = {}
+
+local function lines(s)
+  local out = {}
+  for l in ((s or '') .. '\n'):gmatch('(.-)\n') do
+    -- quitar los espacios finales de l
+    l = l:gsub('%s+$', '')
+    -- si l no queda vacia, añadirla a out
+    if l ~= '' then out[#out + 1] = l end
+  end
+  return out
+end
+
+-- D6: resumen de los códigos de salida conocidos de pandoc.
+local SUMMARY = {
+  [6] = 'opción no válida',
+  [43] = 'error de LaTeX',
+  [47] = 'motor de PDF no encontrado',
+}
+
+-- D4: una línea indentada continúa el aviso anterior; si no, abre uno nuevo.
+local function warnings(ls)
+  local items = {}
+  for _, l in ipairs(ls) do
+    local last = items[#items]
+    if last and l:match('^%s') then
+      last.text = last.text .. ' ' .. (l:gsub('^%s+', ''))
+    else
+      items[#items + 1] = { type = 'W', text = (l:gsub('^%[WARNING%] ', '')) }
+    end
+  end
+  return items
+end
+
+-- D7: índice de la línea más útil del stderr (nil si no hay líneas).
+local function main_line(ls, code)
+  if code == 43 then
+    for i, l in ipairs(ls) do
+      if l:sub(1, 2) == '! ' then
+        return i
+      end
+    end
+  end
+  return ls[1] and 1 or nil
+end
+
+-- D7: un item E con la línea más útil y el resto como contexto.
+local function errors(ls, code, summary)
+  local main = main_line(ls, code)
+  local text = summary
+  if main then
+    text = ls[main]
+    if text:sub(1, 2) == '! ' then
+      text = text:sub(3)
+    end
+  end
+
+  local items = { { type = 'E', text = text } }
+  for i, l in ipairs(ls) do
+    if i ~= main then
+      items[#items + 1] = { type = '', text = (l:gsub('^%s+', '')) }
+    end
+  end
+  return items
+end
+
+---@param res { code: integer, signal: integer, stderr?: string }
+---@return pd.Diagnosis
+function M.parse(res)
+  local ls = lines(res.stderr)
+
+  -- D1, D3, D4: éxito, con o sin avisos.
+  if res.code == 0 and res.signal == 0 then
+    local items = warnings(ls)
+    local n = #items
+    local summary
+    if n == 0 then
+      summary = 'ok'
+    elseif n == 1 then
+      summary = '1 aviso'
+    else
+      summary = n .. ' avisos'
+    end
+    return { ok = true, summary = summary, items = items }
+  end
+
+  -- D5: señales. Cancelar no es un error: no hay nada que enseñar.
+  local summary
+  if res.signal ~= 0 then
+    if res.code ~= 124 then
+      return { ok = false, summary = 'cancelado', items = {} }
+    end
+    summary = 'tiempo agotado'
+  else
+    -- D6
+    summary = SUMMARY[res.code] or ('pandoc salió con código %d'):format(res.code)
+  end
+
+  return { ok = false, summary = summary, items = errors(ls, res.code, summary) }
+end
+
+return M

@@ -1,0 +1,162 @@
+-- tests/unit/test_diagnose.lua — especificación de diagnose.parse()
+--
+-- Cada caso: un resultado de vim.system ({ code, signal, stderr }) y el
+-- diagnóstico esperado. El stderr sale de un fixture real de pandoc
+-- (tests/fixtures/stderr/) o va escrito en línea.
+-- Las reglas D1–D7 están en la cabecera de lua/pandoc_dispatch/diagnose.lua.
+
+local function E(text) return { type = 'E', text = text } end
+local function W(text) return { type = 'W', text = text } end
+local function C(text) return { type = '', text = text } end
+
+local CASES = {
+  -- Éxito (D1, D2, D3) -------------------------------------------------------
+  {
+    name = '01_ok_sin_stderr',
+    res = { code = 0, signal = 0, stderr = '' },
+    ok = true, summary = 'ok', items = {},
+  },
+  {
+    name = '02_ok_stderr_nil',
+    res = { code = 0, signal = 0, stderr = nil },
+    ok = true, summary = 'ok', items = {},
+  },
+  {
+    -- Solo espacios y saltos de línea: no hay nada que contar.
+    name = '03_ok_stderr_en_blanco',
+    res = { code = 0, signal = 0, stderr = '  \n\n' },
+    ok = true, summary = 'ok', items = {},
+  },
+
+  -- Avisos (D4) ---------------------------------------------------------------
+  {
+    -- Fixture real: aviso de 3 líneas; la primera acaba en un espacio.
+    name = '04_aviso_multilinea_real',
+    res = { code = 0, signal = 0, fixture = 'stderr/html_aviso_0.txt' },
+    ok = true, summary = '1 aviso',
+    items = {
+      W([[Could not convert TeX math \nabla^2 \mathbf{E} - \frac{1}{c^2}\frac{\partial^2 \mathbf{E}}{\partial t^2} = 0 , rendering as TeX]]),
+    },
+  },
+  {
+    name = '05_dos_avisos_en_plural',
+    res = { code = 0, signal = 0, stderr = '[WARNING] uno\n[WARNING] dos\n' },
+    ok = true, summary = '2 avisos', items = { W('uno'), W('dos') },
+  },
+  {
+    -- Una línea sin '[WARNING] ' (p. ej. con --verbose) también es un aviso.
+    name = '06_linea_sin_prefijo_es_aviso',
+    res = { code = 0, signal = 0, stderr = '[INFO] Running filter\n[WARNING] dos' },
+    ok = true, summary = '2 avisos', items = { W('[INFO] Running filter'), W('dos') },
+  },
+
+  -- Errores conocidos (D6, D7) -------------------------------------------------
+  {
+    -- La línea útil es la que empieza por '! ', no la primera.
+    name = '07_latex_43_real',
+    res = { code = 43, signal = 0, fixture = 'stderr/pdf_latex_43.txt' },
+    ok = false, summary = 'error de LaTeX',
+    items = {
+      E("LaTeX Error: File `footnote.sty' not found."),
+      C('Error producing PDF.'),
+      C('Type X to quit or <RETURN> to proceed,'),
+      C('or enter new name. (Default extension: sty)'),
+      C('Enter file name:'),
+      C('! Emergency stop.'),
+      C('<read *>'),
+      C([[l.87 \makesavenoteenv]]),
+    },
+  },
+  {
+    name = '08_motor_47_real',
+    res = { code = 47, signal = 0, fixture = 'stderr/pdf_motor_47.txt' },
+    ok = false, summary = 'motor de PDF no encontrado',
+    items = { E('tectonic not found. Please select a different --pdf-engine or install tectonic') },
+  },
+  {
+    name = '09_opcion_6_real',
+    res = { code = 6, signal = 0, fixture = 'stderr/opcion_6.txt' },
+    ok = false, summary = 'opción no válida',
+    items = {
+      E('Argument of --pdf-engine must be one of weasyprint, wkhtmltopdf, pagedjs-cli, prince, pdflatex, lualatex, xelatex, latexmk, tectonic, pdfroff, groff, typst, context'),
+    },
+  },
+  {
+    -- 43 sin ninguna línea '! ': se usa la primera.
+    name = '10_latex_43_sin_linea_con_exclamacion',
+    res = { code = 43, signal = 0, stderr = 'Error producing PDF.\nalgo raro\n' },
+    ok = false, summary = 'error de LaTeX',
+    items = { E('Error producing PDF.'), C('algo raro') },
+  },
+
+  -- Errores genéricos (D6, D7) -------------------------------------------------
+  {
+    name = '11_codigo_desconocido',
+    res = { code = 2, signal = 0, stderr = 'algo falló\n  detalle\n' },
+    ok = false, summary = 'pandoc salió con código 2',
+    items = { E('algo falló'), C('detalle') },
+  },
+  {
+    name = '12_error_sin_stderr_usa_summary',
+    res = { code = 2, signal = 0, stderr = '' },
+    ok = false, summary = 'pandoc salió con código 2',
+    items = { E('pandoc salió con código 2') },
+  },
+
+  -- Señales (D1, D5) -------------------------------------------------------------
+  {
+    -- Lo que da vim.system al vencer el timeout.
+    name = '13_timeout',
+    res = { code = 124, signal = 15, stderr = '' },
+    ok = false, summary = 'tiempo agotado', items = { E('tiempo agotado') },
+  },
+  {
+    -- Lo que da vim.system tras obj:kill(15): code = 0 pero NO es éxito.
+    name = '14_cancelado_con_code_0_no_es_ok',
+    res = { code = 0, signal = 15, stderr = '' },
+    ok = false, summary = 'cancelado', items = {},
+  },
+  {
+    -- 124 sin señal lo devolvió pandoc, no vim.system: no es un timeout.
+    name = '15_124_sin_senal_no_es_timeout',
+    res = { code = 124, signal = 0, stderr = '' },
+    ok = false, summary = 'pandoc salió con código 124',
+    items = { E('pandoc salió con código 124') },
+  },
+}
+
+-- Copia res cambiando fixture por su contenido.
+local function resolve(t, res)
+  local r = { code = res.code, signal = res.signal, stderr = res.stderr }
+  if res.fixture then
+    r.stderr = t.fixture(res.fixture)
+  end
+  return r
+end
+
+local suite = {}
+
+for _, c in ipairs(CASES) do
+  suite['test_' .. c.name] = function(t)
+    local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+    local got = diagnose.parse(resolve(t, c.res))
+    t.eq(got, { ok = c.ok, summary = c.summary, items = c.items })
+  end
+end
+
+suite.test_16_parse_no_modifica_su_argumento = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local res = { code = 43, signal = 0, stderr = t.fixture('stderr/pdf_latex_43.txt') }
+  local before = vim.deepcopy(res)
+  diagnose.parse(res)
+  t.eq(res, before)
+end
+
+-- Si alguien abre un fixture y su editor quita los espacios finales, el
+-- caso 04 seguiría pasando (D2 los quita) pero ya no probaría nada.
+suite.test_17_fixture_de_aviso_intacto = function(t)
+  local s = t.fixture('stderr/html_aviso_0.txt')
+  t.ok(s:find('TeX math \n', 1, true), 'html_aviso_0.txt perdió el espacio final de la línea 1')
+end
+
+return suite

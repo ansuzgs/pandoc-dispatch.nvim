@@ -29,4 +29,13 @@
 ---@field cwd string                  -- directorio del fichero
 ---@field output? string              -- ruta absoluta de salida; nil en modo buffer
 
+---@class pd.QfItem                   -- entrada de quickfix, aún sin fichero ni línea
+---@field type 'E'|'W'|''
+---@field text string
+
+---@class pd.Diagnosis                -- lo que devuelve diagnose.parse
+---@field ok boolean                  -- code == 0 y sin señal
+---@field summary string              -- 'ok', '2 avisos', 'error de LaTeX', ...
+---@field items pd.QfItem[]
+
 return {}

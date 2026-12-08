@@ -39,6 +39,31 @@ function M._request_for(buf, target_id)
   }
 end
 
+-- 5b: del buffer al comando listo para lanzar (sin lanzarlo).
+---@param buf integer
+---@param target_id string
+---@return pd.Command|nil
+---@return string|nil err
+function M._command_for(buf, target_id)
+  local req, err = M._request_for(buf, target_id)
+  if not req then
+    return nil, err
+  end
+
+  local catalog = require('pandoc_dispatch.targets')
+  local built, build_err = require('pandoc_dispatch.argv').build(req, catalog.targets, catalog.toggles)
+  if not built then
+    return nil, build_err
+  end
+
+  -- Copia: no modificar lo que devolvió build (hoy son tablas nuevas, pero
+  -- no es asunto de init.lua saberlo).
+  local cmd = vim.deepcopy(built.cmd)
+  cmd[1] = M._config.cmd
+
+  return { cmd = cmd, cwd = built.cwd, output = built.output }
+end
+
 local function not_implemented(what)
   vim.notify('pandoc-dispatch: ' .. what .. ' sin implementar', vim.log.levels.WARN)
 end

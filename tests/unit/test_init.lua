@@ -15,6 +15,13 @@
 --   I5  Si el buffer tiene cambios, se guarda antes (:update). Sin cambios,
 --       no se escribe nada.
 --   I6  Todo se hace sobre buf, aunque no sea el buffer actual.
+--
+-- Paso 5b: del buffer al comando, sin lanzarlo.
+--
+--   I7  M._command_for(buf, target_id) → pd.Command | nil, err
+--       = _request_for + argv.build con el catálogo de targets.lua.
+--   I8  cmd[1] es _config.cmd; el resto del argv no cambia.
+--   I9  Los errores de _request_for y de argv.build se devuelven tal cual.
 
 local pd = require('pandoc_dispatch')
 
@@ -171,6 +178,83 @@ suite.test_5a_10_trabaja_sobre_buf_aunque_no_sea_el_actual = function(t)
   t.eq(err, nil, 'usó el buffer actual (sin nombre) en vez de buf')
   t.eq(req and req.path, path)
   t.eq(on_disk, { 'nuevo' }, 'guardó el buffer actual en vez de buf')
+end
+
+-- 5b ---------------------------------------------------------------------------
+
+-- I7 ---------------------------------------------------------------------------
+suite.test_5b_01_comando_completo = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local c, err = pd._command_for(buf, 'html')
+  cleanup(buf, dir)
+
+  t.eq(err, nil, 'error inesperado')
+  t.eq(c, {
+    cmd = { 'pandoc', '--from=markdown', '--to=html', '--output=notas.html', '--', 'notas.md' },
+    cwd = dir,
+    output = dir .. '/notas.html',
+  })
+end
+
+-- I8 ---------------------------------------------------------------------------
+suite.test_5b_02_cmd1_sale_de_config = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local before = pd._config.cmd
+  pd._config.cmd = '/ruta/al/falso'
+
+  local c = pd._command_for(buf, 'html')
+  pd._config.cmd = before -- restaurar ANTES de comprobar
+  cleanup(buf, dir)
+
+  t.ok(c, 'se esperaba un comando')
+  t.eq(c.cmd[1], '/ruta/al/falso')
+  t.eq(vim.list_slice(c.cmd, 2),
+    { '--from=markdown', '--to=html', '--output=notas.html', '--', 'notas.md' },
+    'el resto del argv no debe cambiar')
+end
+
+-- I7 (cadena completa: _config → request → build) ------------------------------
+suite.test_5b_03_pdf_engine_llega_al_argv = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local before = pd._config.pdf_engine
+  pd._config.pdf_engine = 'lualatex'
+
+  local c = pd._command_for(buf, 'pdf')
+  pd._config.pdf_engine = before
+  cleanup(buf, dir)
+
+  t.ok(c, 'se esperaba un comando')
+  t.ok(vim.tbl_contains(c.cmd, '--pdf-engine=lualatex'),
+    'falta --pdf-engine=lualatex en: ' .. table.concat(c.cmd, ' '))
+end
+
+suite.test_5b_04_readers_del_catalogo_llegan_al_argv = function(t)
+  local buf, _, dir = file_buffer('notas.org', { '* Hola' }, 'org')
+  local c = pd._command_for(buf, 'html')
+  cleanup(buf, dir)
+
+  t.eq(c and c.cmd[2], '--from=org')
+end
+
+-- I9 ---------------------------------------------------------------------------
+suite.test_5b_05_error_de_request_tal_cual = function(t)
+  local buf = vim.api.nvim_create_buf(true, false)
+  local c, err = pd._command_for(buf, 'html')
+  local _, req_err = pd._request_for(buf, 'html')
+  cleanup(buf)
+
+  t.eq(c, nil, 'se esperaba un error, no un comando')
+  t.eq(err, req_err, 'debe ser el mismo mensaje que da _request_for')
+end
+
+suite.test_5b_06_error_de_build_tal_cual = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local c, err = pd._command_for(buf, 'epub')
+  cleanup(buf, dir)
+
+  t.eq(c, nil, 'se esperaba un error, no un comando')
+  t.ok(type(err) == 'string' and err:find('epub'),
+    'el error de argv.build debería mencionar epub; fue: ' .. tostring(err))
 end
 
 return suite

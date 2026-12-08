@@ -87,11 +87,24 @@
 --       llegan al argv de pandoc.
 --   I31 Abrir el resultado: mode 'open' → siempre; 'file' → nunca; sin
 --       mode → lo que diga _config.open (el valor por defecto).
---   I32 mode 'buffer' → WARN "sin implementar" (llega en 4.6); otro modo →
---       ERROR "modo desconocido". En los dos casos, ningún proceso.
+--   I32 Modo desconocido → ERROR "modo desconocido" y ningún proceso.
 --   I33 M.open() abre el menú (ui.open) y sus acciones van a M.run
 --       (run), M.repeat_last (repeat) o un WARN "ayuda" sin implementar
 --       (help). :PandocDispatch sin argumentos abre el menú.
+--
+-- Paso 4.6: modo buffer (el stdout de pandoc a un buffer).
+--
+--   B1  mode 'buffer' → argv en modo buffer (sin --output). Nunca vim.ui.open.
+--   B2  Si sale bien (diagnose ok), el stdout va al buffer
+--       'pandoc://<target>/<nombre del documento>'.
+--   B3  buftype=nofile, swapfile=false, bufhidden=hide; filetype el de la
+--       extensión del destino (vim.filetype.match): html, markdown para gfm…
+--   B4  Líneas = stdout partido por '\n', sin la vacía final. Modificable,
+--       y queda como no modificado.
+--   B5  Si el buffer no se ve, split vertical a la derecha. Si ya se ve, no
+--       se abre otra ventana. El foco se queda en el documento.
+--   B6  Exportar otra vez reutiliza el buffer y reemplaza su contenido.
+--   B7  Error o cancelación: ni buffer ni ventana (la quickfix, como en file).
 
 local pd = require('pandoc_dispatch')
 
@@ -1114,16 +1127,6 @@ suite.test_45_06_sin_modo_manda_config = function(t)
 end
 
 -- I32 ---------------------------------------------------------------------------
-suite.test_45_07_modo_buffer_aun_no = function(t)
-  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
-  local _, notes, argv = run45(t, buf, 'html', { mode = 'buffer' }, false)
-  cleanup(buf, dir)
-
-  t.ok(find_note(notes, vim.log.levels.WARN, 'sin implementar'),
-    'se esperaba un WARN "sin implementar": ' .. show(notes))
-  t.eq(argv, nil, 'no debe lanzarse pandoc')
-end
-
 suite.test_45_08_modo_desconocido = function(t)
   local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
   local _, notes, argv = run45(t, buf, 'html', { mode = 'pdf' }, false)
@@ -1194,6 +1197,225 @@ suite.test_45_11_comando_sin_argumentos_abre_el_menu = function(t)
 
   t.ok(ok, tostring(e))
   t.eq(n, 1, ':PandocDispatch sin argumentos debe abrir el menú')
+end
+
+-- 4.6 --------------------------------------------------------------------------
+
+local HTML_OUT = { FAKE_PANDOC_STDOUT = 'stdout/html_basico.html' }
+local HTML_LINES = { '<h1 id="hola">Hola</h1>', '<p>Párrafo con tilde.</p>' }
+
+local function out_name(target, buf)
+  return ('pandoc://%s/%s'):format(target, vim.api.nvim_buf_get_name(buf))
+end
+
+-- Número del buffer de salida, o nil si no existe.
+local function out_buf(target, buf)
+  local n = vim.fn.bufnr(out_name(target, buf))
+  return n > 0 and n or nil
+end
+
+-- Una sola ventana y ningún buffer pandoc:// de tests anteriores.
+local function reset_out()
+  vim.cmd('silent! only')
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_get_name(b):find('^pandoc://') then
+      vim.api.nvim_buf_delete(b, { force = true })
+    end
+  end
+end
+
+-- Exporta buf en modo buffer y espera. Devuelve notes y lo que abrió vim.ui.open.
+local function export46(t, buf, target, env, config_open)
+  local opened, notes = {}, nil
+  local real_open = vim.ui.open
+  local ok, e = pcall(with_fake, t, env, function(n)
+    notes = n
+    pd._config.open = config_open or false
+    ---@diagnostic disable-next-line: duplicate-set-field
+    vim.ui.open = function(path)
+      opened[#opened + 1] = path
+      return {}, nil
+    end
+    vim.api.nvim_set_current_buf(buf)
+    pd.run(target, { mode = 'buffer' })
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+  vim.ui.open = real_open
+  if not ok then
+    error(e, 0)
+  end
+  return notes, opened
+end
+
+-- B1 ---------------------------------------------------------------------------
+suite.test_46_01_sin_output = function(t)
+  reset_out()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local _, _, argv = run45(t, buf, 'html', { mode = 'buffer' }, false)
+  reset_out()
+  cleanup(buf, dir)
+
+  t.ok(argv, 'pandoc debe lanzarse en modo buffer')
+  for _, a in ipairs(argv or {}) do
+    t.ok(not a:find('^%-%-output'), 'en modo buffer no hay --output: ' .. vim.inspect(argv))
+  end
+end
+
+-- B2, B4 -------------------------------------------------------------------------
+suite.test_46_02_stdout_al_buffer = function(t)
+  reset_out()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  export46(t, buf, 'html', HTML_OUT)
+  local name = out_name('html', buf)
+  local out = out_buf('html', buf)
+  local lines = out and vim.api.nvim_buf_get_lines(out, 0, -1, false)
+  local modified = out and vim.bo[out].modified
+  reset_out()
+  cleanup(buf, dir)
+
+  t.ok(out, 'se esperaba el buffer ' .. name)
+  t.eq(lines, HTML_LINES, 'las líneas de stdout, sin la vacía final')
+  t.eq(modified, false, 'el buffer de salida no debe quedar como modificado')
+end
+
+-- B3 ---------------------------------------------------------------------------
+suite.test_46_03_opciones_y_filetype = function(t)
+  reset_out()
+  local got = {}
+  for target, fixture in pairs({ html = 'stdout/html_basico.html', md = 'stdout/gfm_basico.md' }) do
+    local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+    export46(t, buf, target, { FAKE_PANDOC_STDOUT = fixture })
+    local out = out_buf(target, buf)
+    if out then
+      local bo = vim.bo[out]
+      got[target] = { bo.buftype, bo.swapfile, bo.bufhidden, bo.filetype, bo.modifiable }
+    end
+    reset_out()
+    cleanup(buf, dir)
+  end
+
+  t.eq(got, {
+    html = { 'nofile', false, 'hide', 'html', true },
+    md = { 'nofile', false, 'hide', 'markdown', true },
+  })
+end
+
+-- B5 ---------------------------------------------------------------------------
+suite.test_46_04_split_a_la_derecha_sin_quitar_el_foco = function(t)
+  reset_out()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  export46(t, buf, 'html', HTML_OUT)
+  local out = out_buf('html', buf)
+  local wins = out and vim.fn.win_findbuf(out) or {}
+  local layout = vim.fn.winlayout()
+  local current = vim.api.nvim_get_current_buf()
+  local right = layout[1] == 'row' and layout[2][2] and layout[2][2][2]
+  reset_out()
+  cleanup(buf, dir)
+
+  t.eq(#wins, 1, 'el resultado debe verse en una ventana')
+  t.eq(current, buf, 'el foco debe quedarse en el documento')
+  t.eq(layout[1], 'row', 'split vertical: ' .. vim.inspect(layout))
+  t.eq(right, wins[1], 'el resultado va a la DERECHA')
+end
+
+-- B5, B6 -------------------------------------------------------------------------
+suite.test_46_05_exportar_otra_vez_reutiliza = function(t)
+  reset_out()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  export46(t, buf, 'html', { FAKE_PANDOC_STDOUT = 'stdout/gfm_basico.md' }) -- contenido viejo
+  local first = out_buf('html', buf)
+  export46(t, buf, 'html', HTML_OUT)
+  local second = out_buf('html', buf)
+  local lines = second and vim.api.nvim_buf_get_lines(second, 0, -1, false)
+  local wins = second and #vim.fn.win_findbuf(second) or 0
+  local total = #vim.api.nvim_list_wins()
+  reset_out()
+  cleanup(buf, dir)
+
+  t.ok(first and first == second, 'debe reutilizarse el mismo buffer')
+  t.eq(lines, HTML_LINES, 'el contenido debe reemplazarse, no añadirse')
+  t.eq({ wins, total }, { 1, 2 }, 'una sola ventana con el resultado, sin splits de más')
+end
+
+-- B7 ---------------------------------------------------------------------------
+suite.test_46_06_error_sin_buffer = function(t)
+  reset_out()
+  reset_qf()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  export46(t, buf, 'html', {
+    FAKE_PANDOC_STDOUT = 'stdout/html_basico.html', -- aunque haya stdout
+    FAKE_PANDOC_CODE = '6',
+    FAKE_PANDOC_STDERR = 'stderr/opcion_6.txt',
+  })
+  local out = out_buf('html', buf)
+  local title = qf_title()
+  reset_qf()
+  reset_out()
+  cleanup(buf, dir)
+
+  t.eq(out, nil, 'con error no debe crearse el buffer de salida')
+  t.eq(title, 'pandoc: html', 'la quickfix funciona igual que en modo file')
+end
+
+suite.test_46_07_cancelado_sin_buffer = function(t)
+  reset_out()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  with_fake(t, { FAKE_PANDOC_SLEEP = '5', FAKE_PANDOC_STDOUT = 'stdout/html_basico.html' }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'buffer' })
+    vim.wait(200) -- que el falso llegue a escribir stdout
+    pd.cancel()
+    t.ok(wait_free(buf), 'no se canceló')
+  end)
+  local out = out_buf('html', buf)
+  reset_out()
+  cleanup(buf, dir)
+
+  t.eq(out, nil, 'cancelado: no debe crearse el buffer de salida')
+end
+
+-- B1 (argv rechaza binarios) -------------------------------------------------------
+suite.test_46_08_binario_es_error = function(t)
+  reset_out()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local _, notes, argv = run45(t, buf, 'pdf', { mode = 'buffer' }, false)
+  reset_out()
+  cleanup(buf, dir)
+
+  t.ok(find_note(notes, vim.log.levels.ERROR, 'binario'),
+    'se esperaba el ERROR de argv: ' .. show(notes))
+  t.eq(argv, nil, 'no debe lanzarse pandoc')
+end
+
+-- B1 ---------------------------------------------------------------------------
+suite.test_46_09_nunca_abre = function(t)
+  reset_out()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local _, opened = export46(t, buf, 'html', HTML_OUT, true)
+  reset_out()
+  cleanup(buf, dir)
+
+  t.eq(opened, {}, 'en modo buffer no hay fichero que abrir')
+end
+
+-- De punta a punta: menú → m b → buffer con el markdown --------------------------
+suite.test_46_10_menu_a_buffer = function(t)
+  reset_out()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  with_fake(t, { FAKE_PANDOC_STDOUT = 'stdout/gfm_basico.md' }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.open()
+    feed('m')
+    feed('b')
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+  local out = out_buf('md', buf)
+  local lines = out and vim.api.nvim_buf_get_lines(out, 0, -1, false)
+  reset_out()
+  cleanup(buf, dir)
+
+  t.eq(lines, { '# Hola', '', 'Párrafo con tilde.' })
 end
 
 return suite

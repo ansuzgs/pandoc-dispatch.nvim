@@ -135,6 +135,39 @@ local function set_qf(target_id, items)
   vim.fn.setqflist({}, ours and 'r' or ' ', { title = QF_PREFIX .. target_id, items = items })
 end
 
+-- 4.6: el stdout de pandoc a un buffer 'pandoc://<target>/<documento>'.
+-- Nombre fijo: exportar otra vez encuentra el mismo buffer (B6).
+---@param target_id string
+---@param input string ruta del documento
+---@param stdout string
+local function show_output(target_id, input, stdout)
+  local name = ('pandoc://%s/%s'):format(target_id, input)
+  local out = vim.fn.bufnr(name) -- -1 si no existe
+  if out == -1 then
+    -- listed, scratch: buftype=nofile, bufhidden=hide, noswapfile (B3), y
+    -- nunca queda como modificado (B4).
+    out = vim.api.nvim_create_buf(true, true)
+    vim.api.nvim_buf_set_name(out, name)
+    for _, target in ipairs(require('pandoc_dispatch.targets').targets) do
+      if target.id == target_id then
+        -- 'x.gfm.md' → markdown: la extensión ya dice el filetype.
+        vim.bo[out].filetype = vim.filetype.match({ filename = 'x.' .. target.ext }) or ''
+      end
+    end
+  end
+
+  local lines = vim.split(stdout, '\n', { plain = true })
+  if lines[#lines] == '' then
+    lines[#lines] = nil -- el último '\n' no es una línea más
+  end
+  vim.api.nvim_buf_set_lines(out, 0, -1, false, lines) -- 0, -1: reemplazar todo
+
+  if #vim.fn.win_findbuf(out) == 0 then
+    -- false: no entrar en la ventana; win = -1: dividir toda la pantalla.
+    vim.api.nvim_open_win(out, false, { split = 'right', win = -1 })
+  end
+end
+
 -- Final de una exportación: progreso, quickfix y abrir el resultado.
 ---@param buf integer
 ---@param target_id string
@@ -162,6 +195,10 @@ local function finish(buf, target_id, c, res, input, open)
     }
   end
   set_qf(target_id, items)
+
+  if d.ok and c.output == nil then -- modo buffer (B2)
+    show_output(target_id, input, res.stdout or '')
+  end
 
   if not d.ok then
     vim.cmd('copen')
@@ -205,14 +242,14 @@ function M.run(target_id, opts)
   elseif opts.mode == 'open' then
     open = true
   elseif opts.mode == 'buffer' then
-    not_implemented('exportar a un buffer') -- 4.6
-    return
+    open = false -- no hay fichero que abrir: el resultado va a un buffer
   else
     notify(('modo desconocido: %s'):format(tostring(opts.mode)), vim.log.levels.ERROR)
     return
   end
 
-  local c, err = M._command_for(buf, target_id, { mode = 'file', toggles = opts.toggles })
+  local argv_mode = opts.mode == 'buffer' and 'buffer' or 'file'
+  local c, err = M._command_for(buf, target_id, { mode = argv_mode, toggles = opts.toggles })
   if not c then
     notify(err, vim.log.levels.ERROR)
     return

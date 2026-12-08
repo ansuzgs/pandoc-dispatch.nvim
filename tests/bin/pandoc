@@ -17,6 +17,11 @@ if [ -n "${FAKE_PANDOC_STDERR:-}" ]; then
   cat "$fix/$FAKE_PANDOC_STDERR" >&2
 fi
 
+# 2b. Copiar el fixture a stdout (modo buffer; también antes de dormir).
+if [ -n "${FAKE_PANDOC_STDOUT:-}" ]; then
+  cat "$fix/$FAKE_PANDOC_STDOUT"
+fi
+
 # 3. Si va a salir bien, crear el fichero de --output.
 code="${FAKE_PANDOC_CODE:-0}"
 if [ "$code" -eq 0 ]; then

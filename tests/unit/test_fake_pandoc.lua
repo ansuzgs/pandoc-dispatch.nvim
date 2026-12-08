@@ -4,6 +4,7 @@
 -- con variables de entorno:
 --
 --   FAKE_PANDOC_STDERR  fixture (relativo a tests/fixtures/) que copia a stderr
+--   FAKE_PANDOC_STDOUT  fixture (relativo a tests/fixtures/) que copia a stdout
 --   FAKE_PANDOC_CODE    código de salida (por defecto 0)
 --   FAKE_PANDOC_SLEEP   segundos que duerme antes de salir (con exec)
 --   FAKE_PANDOC_ARGV    fichero donde escribe el cwd y un argumento por línea
@@ -117,6 +118,26 @@ suite.test_09_escribe_stderr_antes_de_dormir = function(t)
   }):wait()
   t.eq({ r.code, r.signal }, { 124, 15 }, 'debería acabar por timeout')
   t.eq(r.stderr, t.fixture('stderr/pdf_motor_47.txt'))
+end
+
+-- Modo buffer (4.6): pandoc escribe el documento en stdout. También antes de
+-- dormir, para que una exportación cancelada traiga stdout y se pueda
+-- comprobar que no se usa.
+suite.test_10_copia_el_fixture_exacto_a_stdout = function(t)
+  local r = run(t, {}, { FAKE_PANDOC_STDOUT = 'stdout/html_basico.html' })
+  t.eq(r.code, 0)
+  t.eq(r.stdout, t.fixture('stdout/html_basico.html'), 'el stdout debe ser el fixture byte a byte')
+  t.eq(r.stderr, '', 'stdout no debe mezclarse con stderr')
+end
+
+suite.test_11_escribe_stdout_antes_de_dormir = function(t)
+  local r = vim.system({ fake(t) }, {
+    text = true,
+    timeout = 300,
+    env = { FAKE_PANDOC_SLEEP = '5', FAKE_PANDOC_STDOUT = 'stdout/html_basico.html' },
+  }):wait()
+  t.eq({ r.code, r.signal }, { 124, 15 }, 'debería acabar por timeout')
+  t.eq(r.stdout, t.fixture('stdout/html_basico.html'))
 end
 
 return suite

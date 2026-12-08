@@ -35,6 +35,9 @@
 --       writer elegido: nada es Inapt.
 --   R6  closed → { lines = {}, highlights = {} }.
 --   R7  render no modifica sus argumentos.
+--   R8  applies se llama como applies(toggle, writer, target): el tercer
+--       argumento (el destino entero) permite a la cáscara pintar en gris lo
+--       que trae el defaults file del destino (argv.applies lo ignora).
 
 local M = {}
 
@@ -67,7 +70,7 @@ local ON_FROM, ON_TO = 6, 9
 
 ---@param state pd.MenuState
 ---@param catalog { targets: pd.Target[], toggles: pd.Toggle[] }
----@param applies fun(toggle: pd.Toggle, writer: string): boolean
+---@param applies fun(toggle: pd.Toggle, writer: string, target?: pd.Target): boolean
 ---@return { lines: string[], highlights: { [1]: integer, [2]: integer, [3]: integer, [4]: string }[] }
 function M.render(state, catalog, applies)
   local lines, highlights = {}, {}
@@ -123,7 +126,7 @@ function M.render(state, catalog, applies)
   title(TOGGLES_TITLE[state.screen])
   for _, toggle in ipairs(catalog.toggles) do
     local on = state.toggles[toggle.id] == true -- false y nil: desactivado
-    local inapt = target ~= nil and not applies(toggle, target.writer)
+    local inapt = target ~= nil and not applies(toggle, target.writer, target) -- R8
     item(toggle.key, toggle.label, on, inapt)
   end
   add('')

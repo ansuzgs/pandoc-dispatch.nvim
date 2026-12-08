@@ -1,6 +1,7 @@
 local M = {}
 
 local config = require('pandoc_dispatch.config')
+local defaults = require('pandoc_dispatch.defaults')
 
 -- Arriba del todo: lo usan funciones de todo el fichero (M.open también).
 local function notify(msg, level)
@@ -25,6 +26,37 @@ end
 -- cerrar buffers: Neovim no reutiliza sus números.
 local last = {}
 M._last = last -- la MISMA tabla, para los tests
+
+-- 7.1 (F1): lo que el defaults file del destino ya trae, buscado desde dir.
+-- {} si el destino no lleva defaults o el fichero no está (F2: ya lo dirá
+-- pandoc). El primer candidato que se puede leer manda, como en pandoc.
+---@param target? pd.Target
+---@param dir string
+---@return table<string, boolean>
+local function provides_for(target, dir)
+  if not (target and target.defaults) then
+    return {}
+  end
+  local env = { XDG_DATA_HOME = vim.env.XDG_DATA_HOME, HOME = vim.env.HOME }
+  for _, path in ipairs(defaults.candidates(target.defaults, dir, env)) do
+    if vim.fn.filereadable(path) == 1 then
+      local text = table.concat(vim.fn.readfile(path), '\n')
+      return defaults.provides_citeproc(text) and { citeproc = true } or {}
+    end
+  end
+  return {}
+end
+
+---@param cfg pd.Config
+---@param id string
+---@return pd.Target|nil
+local function find_target(cfg, id)
+  for _, target in ipairs(cfg.targets) do
+    if target.id == id then
+      return target
+    end
+  end
+end
 
 -- 5a: petición (pd.Request) a partir de un buffer.
 -- 4.5: opts = { mode = 'file'|'buffer', toggles } (por defecto file y {}).
@@ -67,6 +99,7 @@ function M._request_for(buf, target_id, opts)
     pdf_engine = cfg.pdf_engine,
     readers = cfg.readers,
     log = opts.log,
+    provides = provides_for(find_target(cfg, target_id), vim.fn.fnamemodify(name, ':p:h')),
   }
 end
 
@@ -119,9 +152,16 @@ function M.open()
     notify(cfg_err, vim.log.levels.ERROR)
     return
   end
+  local argv_applies = require('pandoc_dispatch.argv').applies
+  -- F3: la carpeta, AHORA. Mientras el menú está abierto el buffer actual
+  -- es el flotante, que no tiene fichero.
+  local dir = vim.fn.expand('%:p:h')
   require('pandoc_dispatch.ui').open({
     catalog = { targets = cfg.targets, toggles = cfg.toggles },
-    applies = require('pandoc_dispatch.argv').applies,
+    -- F3: lo que trae el perfil del destino sale en gris, como lo que no aplica.
+    applies = function(toggle, writer, target)
+      return argv_applies(toggle, writer) and not provides_for(target, dir)[toggle.id]
+    end,
     -- S2: el menú abre con los conmutadores de la última exportación.
     -- ui (fsm.initial) hace su propia copia: lo guardado no cambia.
     toggles = (last[vim.api.nvim_get_current_buf()] or {}).toggles or {},

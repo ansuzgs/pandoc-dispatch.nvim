@@ -287,4 +287,15 @@ suite.test_22_standalone_opcional = function(t)
     { { level = 'ok', msg = 'configuración válida' } }, 'standalone no es un campo desconocido')
 end
 
+-- C8 (7.1) -------------------------------------------------------------------------
+suite.test_23_defaults_opcional = function(t)
+  local cfg, err = resolve(t, { targets = { html = { defaults = 'informe' } } })
+  t.eq({ err, cfg and by_id(cfg.targets, 'html').defaults }, { nil, 'informe' })
+  local bad, bad_err = resolve(t, { targets = { html = { defaults = true } } })
+  t.eq(bad, nil)
+  t.ok(has(bad_err, 'targets.html.defaults'), tostring(bad_err))
+  t.eq(lint(t, { targets = { html = { defaults = 'informe' } } }),
+    { { level = 'ok', msg = 'configuración válida' } }, 'defaults no es un campo desconocido')
+end
+
 return suite

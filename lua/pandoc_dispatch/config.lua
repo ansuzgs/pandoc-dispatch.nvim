@@ -42,6 +42,8 @@
 --       vim.g.pandoc_dispatch no es una tabla, la ruta es 'pandoc_dispatch'.
 --   C7  Claves desconocidas (erratas): se ignoran aquí; las avisa
 --       :checkhealth (5.3).
+--   C8  Un destino puede llevar defaults (string, opcional): el nombre o la
+--       ruta de un defaults file de pandoc (7.1).
 --
 -- lint(user): lo que :checkhealth dice de la configuración. No modifica user.
 --
@@ -110,6 +112,7 @@ local TARGET = {
   binary = { 'boolean' },
   implicit_standalone = { 'boolean' },
   standalone = { 'boolean', true },
+  defaults = { 'string', true }, -- C8
 }
 
 local TOGGLE = {

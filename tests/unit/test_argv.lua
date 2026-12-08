@@ -297,4 +297,33 @@ suite.test_31_destino_standalone = function(t)
   }, '--standalone una sola vez aunque el conmutador también lo pida')
 end
 
+-- R14 ---------------------------------------------------------------------------
+suite.test_32_defaults_lo_primero = function(t)
+  local argv = t.load_pure('pandoc_dispatch.argv')
+  local catalog = t.load_pure('pandoc_dispatch.targets')
+  local targets = vim.deepcopy(catalog.targets)
+  targets[1].defaults = 'informe' -- html
+  local got = argv.build(request({ toggles = { toc = true } }), targets, catalog.toggles)
+  local plain = argv.build(request(), catalog.targets, catalog.toggles)
+
+  t.eq(got and got.cmd, {
+    'pandoc', '--defaults=informe', '--from=markdown', '--to=html', '--standalone', '--toc',
+    '--output=ejemplo.html', '--', 'ejemplo.md',
+  })
+  for _, a in ipairs(plain.cmd) do
+    t.ok(not a:find('^%-%-defaults'), 'sin defaults no hay --defaults')
+  end
+end
+
+-- R15 ---------------------------------------------------------------------------
+suite.test_33_provides_quita_el_flag = function(t)
+  local argv = t.load_pure('pandoc_dispatch.argv')
+  local catalog = t.load_pure('pandoc_dispatch.targets')
+  local req = request({ toggles = { citeproc = true, toc = true }, provides = { citeproc = true } })
+  local got = argv.build(req, catalog.targets, catalog.toggles)
+  t.eq(got and got.cmd, {
+    'pandoc', '--from=markdown', '--to=html', '--standalone', '--toc', '--output=ejemplo.html', '--', 'ejemplo.md',
+  }, 'citeproc lo trae el perfil: sin --citeproc')
+end
+
 return suite

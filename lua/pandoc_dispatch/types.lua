@@ -15,6 +15,7 @@
 ---@field binary boolean              -- no se puede mandar a un buffer
 ---@field implicit_standalone boolean -- pandoc ya pone -s (pdf, docx)
 ---@field standalone? boolean        -- argv pone siempre -s (latex: un .tex sin preámbulo no compila)
+---@field defaults? string           -- defaults file de pandoc (-d), 7.1
 
 ---@class pd.Request                  -- lo que pide el usuario
 ---@field path string                 -- ruta absoluta del fichero de entrada
@@ -25,6 +26,7 @@
 ---@field pdf_engine string           -- 'xelatex'
 ---@field readers table<string, string>  -- filetype -> reader de pandoc
 ---@field log? string                -- ruta del log JSON (--log=), 6.1
+---@field provides? table<string, boolean> -- conmutadores que trae el defaults file, 7.1
 
 ---@class pd.Command                  -- lo que devuelve build
 ---@field cmd string[]                -- argv completo, empezando por 'pandoc'
@@ -59,7 +61,7 @@
 
 ---@class pd.MenuOpts                 -- argumento de ui.open
 ---@field catalog { targets: pd.Target[], toggles: pd.Toggle[] }
----@field applies fun(toggle: pd.Toggle, writer: string): boolean
+---@field applies fun(toggle: pd.Toggle, writer: string, target?: pd.Target): boolean
 ---@field toggles? table<string, boolean>
 ---@field on_action fun(action: pd.MenuAction)
 

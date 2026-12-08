@@ -6,7 +6,7 @@
 -- open(opts) → menu
 --   opts = {
 --     catalog   = { targets, toggles },        -- targets.lua
---     applies   = function(toggle, writer),    -- argv.applies, para render
+--     applies   = function(toggle, writer, target), -- para render (R8)
 --     toggles   = { [id] = boolean } | nil,    -- conmutadores iniciales
 --     on_action = function(action),            -- run / repeat / help
 --   }

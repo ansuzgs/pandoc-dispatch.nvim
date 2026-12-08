@@ -60,6 +60,10 @@
 --       - Siempre, la última: 'exporta a LaTeX (tecla l) con los mismos
 --         conmutadores para ver el .tex'.
 --       Orden de los items: E, acciones I, contexto ''.
+--   D14 Con cualquier código: 'HasCallStack backtrace:' y todo lo que le
+--       sigue es ruido de Haskell y se descarta. "X: withBinaryFile: does
+--       not exist" con X acabado en .yaml/.yml → summary 'defaults file no
+--       encontrado: X'.
 --
 -- parse no modifica sus argumentos.
 
@@ -245,6 +249,13 @@ end
 ---@return pd.Diagnosis
 function M.parse(res, log)
   local ls = lines(res.stderr)
+  -- D14: el backtrace de Haskell no le dice nada al usuario. Antes que nada.
+  for i, l in ipairs(ls) do
+    if l:find('^HasCallStack backtrace:') then
+      ls = { unpack(ls, 1, i - 1) }
+      break
+    end
+  end
 
   -- D1, D3, D4: éxito, con o sin avisos.
   if res.code == 0 and res.signal == 0 then
@@ -272,6 +283,11 @@ function M.parse(res, log)
   else
     -- D6
     summary = SUMMARY[res.code] or ('pandoc salió con código %d'):format(res.code)
+    -- D14: 'pandoc: X.yaml: withBinaryFile: does not exist (…)'
+    local missing = (ls[1] or ''):match('^pandoc: (.-%.ya?ml): withBinaryFile: does not exist')
+    if missing then
+      summary = 'defaults file no encontrado: ' .. missing
+    end
     if res.code == 43 then
       ls = clean_tex(ls) -- D11, D12: ANTES de elegir la línea principal
       local _, better = tex_actions(main_text(ls, main_line(ls, 43)) or '', ls)

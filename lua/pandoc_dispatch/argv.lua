@@ -26,9 +26,14 @@
 --   R12 req.log (ruta) → --log=<ruta> justo antes de '--'. Sin log, nada.
 --   R13 Destino con standalone = true → --standalone siempre (en el sitio y
 --       una sola vez, como en R7): un .tex sin preámbulo no compila.
+--   R14 Destino con defaults = 'X' → --defaults=X justo después de 'pandoc':
+--       lo que venga detrás (los conmutadores) amplía o sustituye al perfil.
+--   R15 req.provides (ids de conmutadores que el perfil ya trae, p. ej.
+--       { citeproc = true }): esos conmutadores no emiten su flag aunque
+--       estén activos. Sin provides, nada cambia.
 --
 -- Orden canónico:
---   pandoc --from=… --to=… [--standalone] [flags] [--pdf-engine=…] [--output=…] [--log=…] -- entrada
+--   pandoc [--defaults=…] --from=… --to=… [--standalone] [flags] [--pdf-engine=…] [--output=…] [--log=…] -- entrada
 --
 -- build no modifica ninguno de sus argumentos.
 
@@ -125,8 +130,10 @@ function M.build(req, targets, toggles)
   end
 
   -- Un conmutador cuenta si está activo en el estado y aplica al writer.
+  -- R15: lo que ya trae el defaults file no se repite.
+  local provides = req.provides or {}
   local function is_on(toggle)
-    return req.toggles[toggle.id] and applies(toggle, target.writer)
+    return req.toggles[toggle.id] and not provides[toggle.id] and applies(toggle, target.writer)
   end
 
   local want_standalone = target.standalone == true -- R13
@@ -137,6 +144,10 @@ function M.build(req, targets, toggles)
   end
 
   local cmd = { 'pandoc' }
+  -- R14: lo primero, para que todo lo que sigue lo amplíe o lo sustituya.
+  if target.defaults then
+    table.insert(cmd, '--defaults=' .. target.defaults)
+  end
   if reader then
     table.insert(cmd, '--from=' .. reader)
   end

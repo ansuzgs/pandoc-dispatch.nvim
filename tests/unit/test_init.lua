@@ -143,6 +143,19 @@
 -- Paso 6.2: errores de LaTeX.
 --
 --   X6  Las acciones (type 'I') no llevan fichero: no apuntan a una línea.
+--
+-- Paso 7.1: defaults files.
+--
+--   F1  Si el destino lleva defaults, _request_for busca el fichero con
+--       defaults.candidates(nombre, carpeta del documento,
+--       { XDG_DATA_HOME = $XDG_DATA_HOME, HOME = $HOME }); el primero que se
+--       puede leer manda. req.provides = { citeproc = true } si
+--       defaults.provides_citeproc(texto); si no (o no hay fichero, o el
+--       destino no lleva defaults), req.provides = {}.
+--   F2  Que el fichero no exista no es un error del plugin: se lanza pandoc
+--       igual, y su error (D14) dice qué falta.
+--   F3  El menú pinta en gris (Inapt) el conmutador que trae el perfil del
+--       destino elegido, buscado desde la carpeta del buffer actual.
 
 local pd = require('pandoc_dispatch')
 
@@ -227,6 +240,7 @@ suite.test_5a_03_peticion_completa = function(t)
     toggles = {},
     pdf_engine = 'xelatex',
     readers = require('pandoc_dispatch.targets').readers,
+    provides = {}, -- 7.1 (F1): html no lleva defaults
   })
   t.ok(req.path:sub(1, 1) == '/', 'la ruta debe ser absoluta')
   cleanup(buf, dir)
@@ -1946,6 +1960,126 @@ suite.test_62_02_menu_exporta_a_latex = function(t)
     t.ok(vim.tbl_contains(argv or {}, a), ('falta %s en %s'):format(a, vim.inspect(argv)))
   end
   t.ok(exists, 'el pandoc falso crea la salida: el fichero debe existir')
+end
+
+-- 7.1 --------------------------------------------------------------------------
+
+-- Documento + destino html con defaults = 'informe'; yaml (opcional) se
+-- escribe como <dir>/informe.yaml. Devuelve buf, dir y la config anterior.
+local function doc71(yaml)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  if yaml then
+    vim.fn.writefile(vim.split(yaml, '\n'), dir .. '/informe.yaml')
+  end
+  local before = vim.g.pandoc_dispatch
+  set_cfg('targets', { html = { defaults = 'informe' } })
+  return buf, dir, before
+end
+
+-- XDG_DATA_HOME temporal con <xdg>/pandoc/defaults/informe.yaml.
+local function with_xdg(yaml, body)
+  local xdg = vim.fn.tempname()
+  vim.fn.mkdir(xdg .. '/pandoc/defaults', 'p')
+  vim.fn.writefile(vim.split(yaml, '\n'), xdg .. '/pandoc/defaults/informe.yaml')
+  local saved = vim.env.XDG_DATA_HOME
+  vim.env.XDG_DATA_HOME = xdg
+  local ok, e = pcall(body)
+  vim.env.XDG_DATA_HOME = saved
+  vim.fn.delete(xdg, 'rf')
+  if not ok then
+    error(e, 0)
+  end
+end
+
+-- F1 ---------------------------------------------------------------------------
+suite.test_71_01_perfil_en_la_carpeta_del_documento = function(t)
+  local buf, dir, before = doc71('citeproc: true\nbibliography: refs.bib')
+  local req, err = pd._request_for(buf, 'html', { toggles = { citeproc = true } })
+  local plain = pd._request_for(buf, 'pdf')
+  vim.g.pandoc_dispatch = before
+  cleanup(buf, dir)
+
+  t.eq(err, nil)
+  t.eq(req and req.provides, { citeproc = true })
+  t.eq(plain and plain.provides, {}, 'pdf no lleva defaults')
+end
+
+suite.test_71_02_perfil_en_el_directorio_de_datos = function(t)
+  local buf, dir, before = doc71(nil)
+  local req
+  with_xdg('filters:\n  - citeproc', function()
+    req = pd._request_for(buf, 'html')
+  end)
+  vim.g.pandoc_dispatch = before
+  cleanup(buf, dir)
+
+  t.eq(req and req.provides, { citeproc = true })
+end
+
+suite.test_71_03_la_carpeta_del_documento_manda = function(t)
+  local buf, dir, before = doc71('toc: true')
+  local req
+  with_xdg('citeproc: true', function()
+    req = pd._request_for(buf, 'html')
+  end)
+  vim.g.pandoc_dispatch = before
+  cleanup(buf, dir)
+
+  t.eq(req and req.provides, {}, 'el perfil de la carpeta no trae citeproc')
+end
+
+-- F2 ---------------------------------------------------------------------------
+suite.test_71_04_perfil_inexistente_no_es_error = function(t)
+  local buf, dir, before = doc71(nil)
+  local req, err
+  with_xdg('toc: true', function() -- el de datos se llama igual, pero no trae citeproc
+    vim.fn.delete(vim.env.XDG_DATA_HOME .. '/pandoc/defaults/informe.yaml')
+    req, err = pd._request_for(buf, 'html', { toggles = { citeproc = true } })
+  end)
+  vim.g.pandoc_dispatch = before
+  cleanup(buf, dir)
+
+  t.eq(err, nil)
+  t.eq(req and req.provides, {})
+end
+
+-- F1 + R14 + R15, de punta a punta con el pandoc falso ----------------------------
+suite.test_71_05_argv_con_perfil = function(t)
+  local buf, dir, before = doc71('citeproc: true')
+  local _, _, argv = run45(t, buf, 'html', { mode = 'file', toggles = { citeproc = true, toc = true } }, false)
+  vim.g.pandoc_dispatch = before
+  cleanup(buf, dir)
+
+  -- La primera línea del volcado es la carpeta en la que corrió el falso.
+  t.eq(vim.list_slice(without_log(argv) or {}, 2), {
+    '--defaults=informe', '--from=markdown', '--to=html', '--standalone', '--toc',
+    '--output=notas.html', '--', 'notas.md',
+  })
+end
+
+-- F3 ---------------------------------------------------------------------------
+suite.test_71_06_menu_pinta_en_gris_lo_que_trae_el_perfil = function(t)
+  local buf, dir, before = doc71('citeproc: true')
+  vim.api.nvim_set_current_buf(buf)
+  pd.open()
+  feed('h')
+  local lines, inapt = menu_lines() or {}, {}
+  local ns = vim.api.nvim_get_namespaces()['pandoc_dispatch']
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_config(win).relative ~= '' then
+      local mbuf = vim.api.nvim_win_get_buf(win)
+      for _, m in ipairs(vim.api.nvim_buf_get_extmarks(mbuf, ns or -1, 0, -1, { details = true })) do
+        if m[4].hl_group == 'PandocDispatchInapt' then
+          inapt[#inapt + 1] = lines[m[2] + 1]
+        end
+      end
+    end
+  end
+  feed('q')
+  vim.g.pandoc_dispatch = before
+  cleanup(buf, dir)
+
+  t.eq(inapt, { '   c  [ ] Citas (citeproc)' })
 end
 
 return suite

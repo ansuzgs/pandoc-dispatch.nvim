@@ -277,4 +277,21 @@ suite.test_27_el_ruido_solo_se_quita_en_43 = function(t)
   t.eq(d.items, { E('Error producing PDF.'), C('Enter file name:'), C('(babel) x') })
 end
 
+-- D14 (7.1) -----------------------------------------------------------------------
+
+suite.test_28_defaults_no_encontrado = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local d = diagnose.parse({ code = 1, signal = 0, stderr = t.fixture('stderr/defaults_1.txt') })
+  t.eq(d.summary, 'defaults file no encontrado: noexiste.yaml')
+  t.eq(d.items, { E('pandoc: noexiste.yaml: withBinaryFile: does not exist (No such file or directory)') },
+    'sin el backtrace de Haskell')
+end
+
+suite.test_29_backtrace_fuera_con_cualquier_codigo = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local d = diagnose.parse({ code = 2, signal = 0, stderr = 'algo falló\ndetalle\nHasCallStack backtrace:\n  foo, called at x\n' })
+  t.eq(d.summary, 'pandoc salió con código 2')
+  t.eq(d.items, { E('algo falló'), C('detalle') })
+end
+
 return suite

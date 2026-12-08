@@ -227,4 +227,17 @@ suite.test_13_no_modifica_sus_argumentos = function(t)
   t.eq({ s = s, catalog = catalog }, before)
 end
 
+-- R8 ---------------------------------------------------------------------------
+suite.test_14_applies_recibe_el_destino = function(t)
+  local render, catalog, applies = load(t)
+  local calls = {}
+  local spy = function(toggle, writer, target)
+    calls[#calls + 1] = { toggle.id, writer, target and target.id }
+    return applies(toggle, writer)
+  end
+  render.render(state('group', {}, 'docx'), catalog, spy)
+  t.eq(calls[1], { 'standalone', 'docx', 'docx' })
+  t.eq(#calls, #catalog.toggles, 'una llamada por conmutador')
+end
+
 return suite

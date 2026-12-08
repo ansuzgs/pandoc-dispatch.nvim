@@ -196,6 +196,9 @@ local function new_t()
     return mod
   end
 
+  -- Raíz absoluta del repo, para tests que lanzan procesos (cwd distinto).
+  t.root = ROOT
+
   -- Contenido exacto de tests/fixtures/<name> ('rb': sin tocar los bytes).
   function t.fixture(name)
     local f, err = io.open(ROOT .. '/tests/fixtures/' .. name, 'rb')

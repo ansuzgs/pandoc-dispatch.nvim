@@ -1,0 +1,35 @@
+#!/bin/sh
+# tests/bin/pandoc — pandoc falso para los tests de job.lua.
+# Contrato en la cabecera de tests/unit/test_fake_pandoc.lua.
+
+set -eu
+
+# Fixtures relativos al script, no al cwd (job lanza en la carpeta del documento).
+fix="$(dirname "$0")/../fixtures"
+
+# 1. Volcar cwd y argumentos, uno por línea.
+if [ -n "${FAKE_PANDOC_ARGV:-}" ]; then
+  printf '%s\n' "$PWD" "$@" > "$FAKE_PANDOC_ARGV"
+fi
+
+# 2. Copiar el fixture a stderr (antes de dormir: un timeout también lo trae).
+if [ -n "${FAKE_PANDOC_STDERR:-}" ]; then
+  cat "$fix/$FAKE_PANDOC_STDERR" >&2
+fi
+
+# 3. Si va a salir bien, crear el fichero de --output.
+code="${FAKE_PANDOC_CODE:-0}"
+if [ "$code" -eq 0 ]; then
+  for a in "$@"; do
+    case "$a" in
+      --output=*) : > "${a#--output=}" ;;
+    esac
+  done
+fi
+
+# 4. Dormir con exec: el proceso pasa a ser sleep y kill le llega directo.
+if [ -n "${FAKE_PANDOC_SLEEP:-}" ]; then
+  exec sleep "$FAKE_PANDOC_SLEEP"
+fi
+
+exit "$code"

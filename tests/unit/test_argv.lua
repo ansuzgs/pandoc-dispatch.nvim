@@ -251,4 +251,19 @@ suite.test_27_pdf_sin_motor_es_error = function(t)
     'el error debería contener "pdf_engine"; fue: ' .. tostring(err))
 end
 
+-- argv.applies es pública: render.lua la recibe inyectada para pintar en
+-- gris lo que no aplica, con la MISMA regla que usa build (R6).
+suite.test_29_applies_es_publica = function(t)
+  local argv = t.load_pure('pandoc_dispatch.argv')
+  t.ok(type(argv.applies) == 'function', 'argv debe exportar M.applies')
+
+  local todos = { id = 'toc', flag = '--toc' }
+  local algunos = { id = 'number_sections', flag = '--number-sections', applies_to = { 'html', 'pdf' } }
+  t.eq({
+    argv.applies(todos, 'gfm'),
+    argv.applies(algunos, 'html'),
+    argv.applies(algunos, 'gfm'),
+  }, { true, true, false })
+end
+
 return suite

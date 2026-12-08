@@ -59,6 +59,11 @@ local function find_by_id(list, id)
   return nil
 end
 
+-- ¿Aplica este conmutador a este writer? Pública: render.lua la recibe
+-- inyectada para pintar en gris lo que build no emitiría (R6).
+---@param toggle pd.Toggle
+---@param writer string
+---@return boolean
 local function applies(toggle, writer)
   if toggle.applies_to == nil then
     return true
@@ -70,6 +75,7 @@ local function applies(toggle, writer)
   end
   return false
 end
+M.applies = applies
 
 ---@param req pd.Request
 ---@param targets pd.Target[]

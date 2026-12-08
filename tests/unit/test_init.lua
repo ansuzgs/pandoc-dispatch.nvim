@@ -77,6 +77,21 @@
 --       un run inmediato lanzaría otro proceso y el on_done tardío del
 --       cancelado borraría el handle del nuevo.
 --   I28 Cancelar dos veces seguidas no lanza error.
+--
+-- Paso 4.5: el menú llama a M.run con modo y conmutadores.
+--
+--   I29 _request_for(buf, target_id, opts) y _command_for(…, opts): opts =
+--       { mode = 'file'|'buffer', toggles }. Sin opts, 'file' y {}. Los
+--       conmutadores se COPIAN al request.
+--   I30 M.run(target_id, opts), opts = { mode, toggles }. Los conmutadores
+--       llegan al argv de pandoc.
+--   I31 Abrir el resultado: mode 'open' → siempre; 'file' → nunca; sin
+--       mode → lo que diga _config.open (el valor por defecto).
+--   I32 mode 'buffer' → WARN "sin implementar" (llega en 4.6); otro modo →
+--       ERROR "modo desconocido". En los dos casos, ningún proceso.
+--   I33 M.open() abre el menú (ui.open) y sus acciones van a M.run
+--       (run), M.repeat_last (repeat) o un WARN "ayuda" sin implementar
+--       (help). :PandocDispatch sin argumentos abre el menú.
 
 local pd = require('pandoc_dispatch')
 
@@ -992,6 +1007,193 @@ suite.test_5f_06_subcomando_cancel = function(t)
   cleanup(buf, dir)
 
   t.ok(secs < 1, ('cancelar tardó %.1f s'):format(secs))
+end
+
+-- 4.5 --------------------------------------------------------------------------
+
+local function feed(keys)
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), 'x', false)
+end
+
+local function float_count()
+  local n = 0
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_config(win).relative ~= '' then
+      n = n + 1
+    end
+  end
+  return n
+end
+
+-- Exporta buf a html con M.run(target, opts) y el pandoc falso. config_open
+-- fija _config.open. Devuelve las rutas abiertas, los avisos y el argv que
+-- recibió pandoc (nil si no se lanzó).
+local function run45(t, buf, target, opts, config_open)
+  local dir = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ':h')
+  local dump = dir .. '/argv45.txt'
+  local opened, notes = {}, nil
+  local real_open = vim.ui.open
+  local ok, e = pcall(with_fake, t, { FAKE_PANDOC_ARGV = dump }, function(n)
+    notes = n
+    pd._config.open = config_open -- with_fake lo restaura
+    ---@diagnostic disable-next-line: duplicate-set-field
+    vim.ui.open = function(path)
+      opened[#opened + 1] = path
+      return {}, nil
+    end
+    vim.api.nvim_set_current_buf(buf)
+    pd.run(target, opts)
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+  vim.ui.open = real_open
+  if not ok then
+    error(e, 0)
+  end
+  local argv = vim.fn.filereadable(dump) == 1 and vim.fn.readfile(dump) or nil
+  return opened, notes, argv
+end
+
+local function has(list, value)
+  return vim.tbl_contains(list or {}, value)
+end
+
+-- I29 ---------------------------------------------------------------------------
+suite.test_45_01_request_con_modo_y_conmutadores = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local toggles = { toc = true }
+  local req, err = pd._request_for(buf, 'html', { mode = 'buffer', toggles = toggles })
+  toggles.toc = false -- modificar el original después
+  cleanup(buf, dir)
+
+  t.eq(err, nil, 'error inesperado')
+  t.eq({ req.mode, req.toggles }, { 'buffer', { toc = true } },
+    'el request debe llevar el modo y una COPIA de los conmutadores')
+end
+
+suite.test_45_02_command_for_pasa_los_conmutadores = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local c = pd._command_for(buf, 'html', { mode = 'file', toggles = { toc = true } })
+  cleanup(buf, dir)
+
+  t.ok(c and has(c.cmd, '--toc'), 'el comando debe llevar --toc: ' .. vim.inspect(c))
+end
+
+-- I30 ---------------------------------------------------------------------------
+suite.test_45_03_run_lleva_los_conmutadores_a_pandoc = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local _, _, argv = run45(t, buf, 'html', { mode = 'file', toggles = { toc = true, number_sections = true } }, false)
+  cleanup(buf, dir)
+
+  t.ok(has(argv, '--toc') and has(argv, '--number-sections'),
+    'pandoc debe recibir --toc y --number-sections: ' .. vim.inspect(argv))
+end
+
+-- I31 ---------------------------------------------------------------------------
+suite.test_45_04_open_abre_aunque_config_diga_que_no = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local opened = run45(t, buf, 'html', { mode = 'open' }, false)
+  cleanup(buf, dir)
+  t.eq(opened, { dir .. '/notas.html' })
+end
+
+suite.test_45_05_file_no_abre_aunque_config_diga_que_si = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local opened = run45(t, buf, 'html', { mode = 'file' }, true)
+  cleanup(buf, dir)
+  t.eq(opened, {})
+end
+
+suite.test_45_06_sin_modo_manda_config = function(t)
+  local got = {}
+  for _, config_open in ipairs({ true, false }) do
+    local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+    got[#got + 1] = #run45(t, buf, 'html', nil, config_open)
+    cleanup(buf, dir)
+  end
+  t.eq(got, { 1, 0 }, 'sin modo: abre si _config.open, y si no, no')
+end
+
+-- I32 ---------------------------------------------------------------------------
+suite.test_45_07_modo_buffer_aun_no = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local _, notes, argv = run45(t, buf, 'html', { mode = 'buffer' }, false)
+  cleanup(buf, dir)
+
+  t.ok(find_note(notes, vim.log.levels.WARN, 'sin implementar'),
+    'se esperaba un WARN "sin implementar": ' .. show(notes))
+  t.eq(argv, nil, 'no debe lanzarse pandoc')
+end
+
+suite.test_45_08_modo_desconocido = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local _, notes, argv = run45(t, buf, 'html', { mode = 'pdf' }, false)
+  cleanup(buf, dir)
+
+  t.ok(find_note(notes, vim.log.levels.ERROR, 'modo desconocido'),
+    'se esperaba un ERROR "modo desconocido": ' .. show(notes))
+  t.eq(argv, nil, 'no debe lanzarse pandoc')
+end
+
+-- I33 (de punta a punta: teclas → fsm → ui → M.run → pandoc) ---------------------
+suite.test_45_09_menu_exporta_el_documento = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local dump = dir .. '/argv.txt'
+
+  with_fake(t, { FAKE_PANDOC_ARGV = dump }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.open()
+    t.eq(float_count(), 1, 'M.open debe abrir el menú')
+    feed('-')
+    feed('t')
+    feed('h')
+    feed('f')
+    t.eq(float_count(), 0, 'el menú debe cerrarse')
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+  local argv = vim.fn.filereadable(dump) == 1 and vim.fn.readfile(dump) or nil
+  cleanup(buf, dir)
+
+  t.ok(has(argv, '--to=html') and has(argv, '--toc') and has(argv, 'notas.md'),
+    'pandoc debía exportar notas.md a html con --toc: ' .. vim.inspect(argv))
+end
+
+suite.test_45_10_punto_repite_y_ayuda_avisa = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local repeated = 0
+  local real = pd.repeat_last
+  pd.repeat_last = function() repeated = repeated + 1 end
+
+  local ok, e = pcall(with_fake, t, {}, function(notes)
+    vim.api.nvim_set_current_buf(buf)
+    pd.open()
+    feed('.')
+    t.eq(repeated, 1, '"." debe llamar a M.repeat_last')
+
+    pd.open()
+    feed('?')
+    t.ok(find_note(notes, vim.log.levels.WARN, 'ayuda'),
+      '"?" debe avisar de que la ayuda no está: ' .. show(notes))
+    feed('q')
+  end)
+  pd.repeat_last = real
+  cleanup(buf, dir)
+  if not ok then
+    error(e, 0)
+  end
+end
+
+suite.test_45_11_comando_sin_argumentos_abre_el_menu = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  vim.api.nvim_set_current_buf(buf)
+  local ok, e = pcall(pd.command, {})
+  local n = float_count()
+  if n > 0 then
+    feed('q')
+  end
+  cleanup(buf, dir)
+
+  t.ok(ok, tostring(e))
+  t.eq(n, 1, ':PandocDispatch sin argumentos debe abrir el menú')
 end
 
 return suite

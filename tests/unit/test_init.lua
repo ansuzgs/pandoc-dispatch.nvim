@@ -67,6 +67,16 @@
 --
 -- with_fake pone _config.open = false: ningún test lanza xdg-open de verdad.
 -- Los de I23/I24 sustituyen vim.ui.open por una función que registra.
+--
+-- Paso 5f: M.cancel() (:PandocDispatch cancel).
+--
+--   I25 Cancela (kill 15) la exportación del buffer ACTUAL; las de otros
+--       buffers siguen. El resto lo hacen job, diagnose y finish.
+--   I26 Sin exportación en ese buffer → vim.notify INFO que dice "no hay".
+--   I27 cancel NO libera M._running[buf]: solo lo hace el on_done. Si no,
+--       un run inmediato lanzaría otro proceso y el on_done tardío del
+--       cancelado borraría el handle del nuevo.
+--   I28 Cancelar dos veces seguidas no lanza error.
 
 local pd = require('pandoc_dispatch')
 
@@ -868,6 +878,120 @@ suite.test_5e_12_error_al_abrir_se_avisa = function(t)
 
   t.ok(find_note(notes, vim.log.levels.WARN, 'xdg-open no encontrado'),
     'se esperaba un WARN con el error de vim.ui.open; avisos: ' .. show(notes))
+end
+
+-- 5f ---------------------------------------------------------------------------
+
+local SLEEP = { FAKE_PANDOC_SLEEP = '5' }
+
+-- I25 ---------------------------------------------------------------------------
+suite.test_5f_01_cancela_la_del_buffer_actual = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local secs
+  local events
+  with_progress(t, SLEEP, function(ev)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html')
+    local t0 = vim.uv.hrtime()
+    pd.cancel()
+    t.ok(wait_free(buf), 'la exportación no terminó tras cancel')
+    secs = (vim.uv.hrtime() - t0) / 1e9
+    events = ev
+  end)
+  cleanup(buf, dir)
+
+  t.ok(secs < 1, ('cancelar tardó %.1f s'):format(secs))
+  check_final(t, events, buf, 'failed', 'html: cancelado')
+end
+
+-- I26 ---------------------------------------------------------------------------
+suite.test_5f_02_sin_exportacion_avisa = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local ok, e
+  with_fake(t, {}, function(notes)
+    vim.api.nvim_set_current_buf(buf)
+    ok, e = pcall(pd.cancel)
+    t.ok(ok, 'cancel sin exportación no debe lanzar error: ' .. tostring(e))
+    t.ok(find_note(notes, vim.log.levels.INFO, 'no hay'),
+      'se esperaba un INFO que diga "no hay"; avisos: ' .. show(notes))
+  end)
+  cleanup(buf, dir)
+end
+
+-- I25 ---------------------------------------------------------------------------
+suite.test_5f_03_no_toca_otros_buffers = function(t)
+  local b1, _, d1 = file_buffer('uno.md', { '# Uno' }, 'markdown')
+  local b2, _, d2 = file_buffer('dos.md', { '# Dos' }, 'markdown')
+
+  with_fake(t, SLEEP, function()
+    vim.api.nvim_set_current_buf(b1)
+    pd.run('html')
+    vim.api.nvim_set_current_buf(b2)
+    pd.run('html')
+
+    pd.cancel() -- en b2
+    t.ok(wait_free(b2), 'la de b2 debía cancelarse')
+    vim.wait(200)
+    t.ok(pd._running[b1] ~= nil, 'la de b1 no debía cancelarse')
+  end) -- with_fake mata la de b1 al salir
+  cleanup(b1, d1)
+  cleanup(b2, d2)
+end
+
+-- I27 ---------------------------------------------------------------------------
+suite.test_5f_04_solo_on_done_libera = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+
+  with_fake(t, SLEEP, function(notes)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html')
+    local first = pd._running[buf]
+    pd.cancel()
+
+    -- Sin dar vuelta al bucle de eventos: el on_done aún no ha podido llegar.
+    t.ok(pd._running[buf] == first, 'cancel no debe liberar _running: lo hace on_done')
+    pd.run('html') -- inmediato: debe rechazarse, el proceso viejo aún muere
+    t.ok(find_note(notes, vim.log.levels.WARN, 'curso'),
+      'un run justo tras cancel debía rechazarse; avisos: ' .. show(notes))
+
+    t.ok(wait_free(buf), 'on_done debía liberar el buffer')
+  end)
+  cleanup(buf, dir)
+end
+
+-- I28 ---------------------------------------------------------------------------
+suite.test_5f_05_cancelar_dos_veces = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+
+  with_fake(t, SLEEP, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html')
+    local ok, e = pcall(function()
+      pd.cancel()
+      pd.cancel()
+    end)
+    t.ok(ok, 'cancelar dos veces no debe lanzar error: ' .. tostring(e))
+    t.ok(wait_free(buf), 'no terminó')
+  end)
+  cleanup(buf, dir)
+end
+
+-- I25 (de punta a punta: subcomando → M.cancel) --------------------------------
+suite.test_5f_06_subcomando_cancel = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local secs
+
+  with_fake(t, SLEEP, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html')
+    local t0 = vim.uv.hrtime()
+    pd.command({ 'cancel' })
+    t.ok(wait_free(buf), 'el subcomando cancel no canceló')
+    secs = (vim.uv.hrtime() - t0) / 1e9
+  end)
+  cleanup(buf, dir)
+
+  t.ok(secs < 1, ('cancelar tardó %.1f s'):format(secs))
 end
 
 return suite

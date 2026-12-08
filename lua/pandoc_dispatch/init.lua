@@ -71,7 +71,6 @@ end
 -- API publica
 function M.open() not_implemented('menu') end
 function M.repeat_last() not_implemented('repetir') end
-function M.cancel() not_implemented('cancelar') end
 -- Exportaciones en curso: buf → handle de job. Una por buffer.
 -- M._running es la MISMA tabla, expuesta para los tests (y para cancel).
 local running = {}
@@ -194,6 +193,23 @@ function M.run(target_id)
   running[buf] = handle
   -- Solo ahora: si no arrancó, un 'running' se quedaría para siempre.
   progress(buf, target_id, 'running', 'exportando…')
+end
+
+-- 5f: cancela la exportación del buffer actual.
+-- Solo envía la señal: job entrega signal = 15, diagnose lo marca como
+-- cancelled y finish actúa en consecuencia.
+function M.cancel()
+  local buf = vim.api.nvim_get_current_buf()
+  local handle = running[buf]
+  if not handle then
+    notify('no hay ninguna exportación en curso en este buffer', vim.log.levels.INFO)
+    return
+  end
+  -- 15 (SIGTERM) y no 9: pandoc puede limpiar sus temporales (LaTeX).
+  -- NO se toca running[buf]: solo lo libera el on_done. Si se liberase aquí,
+  -- un run inmediato lanzaría otro proceso y el on_done tardío de este
+  -- borraría el handle del nuevo.
+  handle:kill(15)
 end
 
 -- Tabla de despacho

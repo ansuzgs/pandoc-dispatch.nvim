@@ -1,27 +1,107 @@
 # pandoc-dispatch.nvim
 
-Menú de exportación con pandoc para Neovim, inspirado en `org-export-dispatch`
-(`C-c C-e`) de Emacs. Sin dependencias: solo Neovim ≥ 0.12 y `pandoc` ≥ 3.0.
+An export menu for [pandoc](https://pandoc.org) in Neovim, in the style of
+`org-export-dispatch` (`C-c C-e`) in Emacs: pick a few toggles, pick a
+format, pick where the result goes.
 
-**Estado:** en desarrollo, sin funcionalidad todavía.
+- Exports run in the background; errors and warnings go to the quickfix
+  list, with the exact line when pandoc knows it.
+- LaTeX errors come with what to do about them: the missing package to
+  install, the line of the `.tex` to look at.
+- Your own targets and toggles, pandoc defaults files per target, and any
+  other output format of your pandoc from the menu.
+- No dependencies: Neovim ≥ 0.12 and pandoc ≥ 3.0.
 
-## Desarrollo
+The menu and the messages are in Spanish; the documentation is in English.
 
-```sh
-make dev     # Neovim aislado (--clean) con el plugin y dev/ejemplo.md
-make test    # tests con nvim -l (a partir de la fase 2)
-make check   # análisis estático con lua-language-server
-make clean   # borra .dev/ y las salidas de los ejemplos
+## The menu
+
+<!-- menu -->
+```text
+ Conmutadores  (-)
+   s  [ ] Documento completo
+   t  [ ] Tabla de contenidos
+   n  [ ] Numerar secciones
+   c  [ ] Citas (citeproc)
+
+ Exportar
+   h  HTML
+   p  PDF
+   d  Word (docx)
+   m  Markdown (GFM)
+   l  LaTeX (.tex)
+   x  Otro formato…
 ```
 
-En `make dev`:
+`-` and a key switch a toggle (standalone, table of contents, numbered
+sections, citations). A target key asks for the mode: `f` to a file, `o` to
+a file and open it, `b` to a buffer. `x` offers every output format of your
+pandoc, `.` repeats the last export, `?` shows what each key does.
 
-| Tecla | Acción |
+## Installation
+
+With `vim.pack` (Neovim 0.12):
+
+```lua
+vim.pack.add({ 'https://codeberg.org/USER/pandoc-dispatch.nvim' })
+```
+
+With [lazy.nvim](https://github.com/folke/lazy.nvim):
+
+```lua
+{ url = 'https://codeberg.org/USER/pandoc-dispatch.nvim' }
+```
+
+The plugin defines no key mappings. For example:
+
+```lua
+vim.keymap.set('n', '<leader>e', '<Plug>(PandocDispatch)')
+vim.keymap.set('n', '<leader>E', '<Plug>(PandocDispatchRepeat)')
+```
+
+Then run `:checkhealth pandoc_dispatch`.
+
+## Configuration
+
+Optional. There is no `setup()`: set a global table with only what you want
+to change.
+
+```lua
+vim.g.pandoc_dispatch = {
+  pdf_engine = 'lualatex',
+  targets = {
+    pdf = { defaults = 'informe' },  -- a pandoc defaults file
+    epub = { key = 'e', label = 'EPUB', writer = 'epub3', ext = 'epub',
+             binary = true, implicit_standalone = true },
+    docx = false,                    -- remove a target
+  },
+}
+```
+
+Commands, options, target and toggle fields, defaults files, the quickfix
+list and the known limitations are in `:help pandoc-dispatch`.
+
+## Development
+
+```sh
+make dev     # isolated Neovim (--clean) with the plugin and dev/ejemplo.md
+make test    # the test suite, run with nvim -l; make test T=argv filters by file
+make check   # static analysis with lua-language-server
+make clean   # removes .dev/ and the outputs of the examples
+```
+
+In `make dev`:
+
+| Key | Action |
 |---|---|
-| `<leader>r` | `:restart`, recarga el plugin tras un cambio |
+| `<leader>r` | `:restart`, reloads the plugin after a change |
 | `<leader>h` | `:checkhealth pandoc_dispatch` |
 | `<leader>m` | `:messages` |
 | `<leader>q` | `:copen` |
-| `<leader>x` / `<leader>X` | menú / repetir (cuando existan) |
+| `<leader>x` / `<leader>X` | menu / repeat |
 
-Para probar otro documento: `make dev DOC=dev/ejemplo.org`.
+To try another document: `make dev DOC=dev/ejemplo.org`.
+
+The pure modules (`argv`, `targets`, `diagnose`, `fsm`, `render`,
+`defaults`, `formats`) have no access to `vim` and are tested in isolation;
+the rest (`job`, `ui`, `init`, `config`, `health`) is the shell around them.

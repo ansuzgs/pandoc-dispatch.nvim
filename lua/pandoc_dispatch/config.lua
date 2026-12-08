@@ -44,6 +44,9 @@
 --       :checkhealth (5.3).
 --   C8  Un destino puede llevar defaults (string, opcional): el nombre o la
 --       ruta de un defaults file de pandoc (7.1).
+--   C9  (8.1) fields() → { targets = {…}, toggles = {…} }: los nombres de
+--       campo que acepta cada esquema, ordenados. Una tabla nueva cada vez.
+--       Lo usa el test de la documentación.
 --
 -- lint(user): lo que :checkhealth dice de la configuración. No modifica user.
 --
@@ -325,6 +328,17 @@ end
 ---@return string|nil err
 function M.get()
   return M.resolve(vim.g.pandoc_dispatch)
+end
+
+---@return { targets: string[], toggles: string[] }
+function M.fields()
+  -- C9: de los mismos esquemas que validan, así la doc no puede quedarse atrás.
+  local out = {}
+  for name, schema in pairs({ targets = TARGET, toggles = TOGGLE }) do
+    out[name] = vim.tbl_keys(schema)
+    table.sort(out[name])
+  end
+  return out
 end
 
 return M

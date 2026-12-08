@@ -300,4 +300,16 @@ suite.test_23_defaults_opcional = function(t)
     { { level = 'ok', msg = 'configuración válida' } }, 'defaults no es un campo desconocido')
 end
 
+-- C9 (8.1) ----------------------------------------------------------------------------
+suite.test_24_fields = function(t)
+  local config = require('pandoc_dispatch.config')
+  local f = config.fields()
+  t.eq(f, {
+    targets = { 'binary', 'defaults', 'ext', 'implicit_standalone', 'key', 'label', 'standalone', 'writer' },
+    toggles = { 'applies_to', 'flag', 'key', 'label', 'needs_standalone' },
+  })
+  f.targets[1] = 'cambiado'
+  t.eq(config.fields().targets[1], 'binary', 'una tabla nueva cada vez')
+end
+
 return suite

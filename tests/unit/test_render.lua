@@ -262,6 +262,8 @@ local HELP_LINES = {
   '   d  docx → .docx (binario)',
   '   m  gfm → .gfm.md',
   '   l  latex → .latex.tex',
+  '',
+  ' :help pandoc-dispatch', -- 8.1
 }
 
 suite.test_15_ayuda_lineas = function(t)
@@ -288,7 +290,7 @@ suite.test_17_ayuda_defaults = function(t)
   local cat = vim.deepcopy(catalog)
   cat.targets = { vim.tbl_extend('force', cat.targets[1], { defaults = 'informe' }) }
   local lines = render.render(state('help'), cat, applies).lines
-  t.eq(lines[#lines], '   h  html → .html · -d informe')
+  t.eq(lines[#lines - 2], '   h  html → .html · -d informe')
 end
 
 return suite

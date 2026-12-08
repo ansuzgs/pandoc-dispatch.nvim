@@ -45,6 +45,7 @@
 --             ' + --standalone' si needs_standalone.
 --         ' Destinos' y un item por destino: writer .. ' → .' .. ext, y
 --             ' (binario)' si binary, ' · -d ' .. defaults si lleva defaults.
+--       Al final (8.1), una línea vacía y el título ':help pandoc-dispatch'.
 --       Resaltado como en R4: Title en los títulos, Key en las teclas; nada
 --       de On ni Inapt.
 --   R8  applies se llama como applies(toggle, writer, target): el tercer
@@ -144,6 +145,8 @@ function M.render(state, catalog, applies)
         .. (t.binary and ' (binario)' or '')
         .. (t.defaults and (' · -d ' .. t.defaults) or ''))
     end
+    add('')
+    title(':help pandoc-dispatch') -- el resto está en la vimdoc (8.1)
     return { lines = lines, highlights = highlights }
   end
 

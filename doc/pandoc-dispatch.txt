@@ -1,0 +1,298 @@
+*pandoc-dispatch.txt*  An export menu for pandoc, in the style of Org mode
+
+                                                             *pandoc-dispatch*
+pandoc-dispatch.nvim exports the current buffer with pandoc from a small
+floating menu, much like `org-export-dispatch` (C-c C-e) in Emacs: pick a
+few toggles, pick a format, pick where the result goes. Exports run in the
+background; errors and warnings land in the |quickfix| list.
+
+Requirements: Neovim 0.12 or later and pandoc 3.0 or later. A PDF engine
+(xelatex by default) is needed only for PDF exports. No other dependencies.
+
+The menu and the messages of the plugin are in Spanish; this manual quotes
+them as they appear on screen.
+
+1. Usage .................................... |pandoc-dispatch-usage|
+2. The menu ................................. |pandoc-dispatch-menu|
+3. Configuration ............................ |pandoc-dispatch-config|
+4. Targets .................................. |pandoc-dispatch-targets|
+5. Toggles .................................. |pandoc-dispatch-toggles|
+6. Defaults files ........................... |pandoc-dispatch-defaults|
+7. Errors and the quickfix list ............. |pandoc-dispatch-quickfix|
+8. Health check ............................. |pandoc-dispatch-health|
+9. Known limitations ........................ |pandoc-dispatch-limitations|
+
+==============================================================================
+1. Usage                                               *pandoc-dispatch-usage*
+
+                                                             *:PandocDispatch*
+:PandocDispatch                 Open the menu for the current buffer.
+:PandocDispatch menu            Same as above.
+:PandocDispatch run {target}    Export to {target} (an id such as `html` or
+                                `pdf`) without the menu, with the toggles of
+                                the last export of this buffer. Whether the
+                                result is opened follows the `open` option.
+:PandocDispatch repeat          Repeat the last export of this buffer: same
+                                target, mode and toggles.
+:PandocDispatch cancel          Stop the export running in this buffer.
+
+The subcommands complete with <Tab>.
+
+                                                     *<Plug>(PandocDispatch)*
+                                               *<Plug>(PandocDispatchRepeat)*
+The plugin defines no key mappings. Map the two |<Plug>| mappings to keys
+you like (see |vim.keymap.set()|): >lua
+    vim.keymap.set('n', '<leader>e', '<Plug>(PandocDispatch)')
+    vim.keymap.set('n', '<leader>E', '<Plug>(PandocDispatchRepeat)')
+<
+The buffer must be a file: unsaved changes are written before pandoc runs,
+because pandoc reads from disk. pandoc runs in the directory of the file, so
+relative paths in the document (images, bibliographies) work as they do from
+a terminal. Only one export per buffer runs at a time.
+
+Progress is reported as a |progress-message|: "exportando…" while pandoc
+runs, then "ok", the number of warnings, or a short summary of the error.
+
+==============================================================================
+2. The menu                                             *pandoc-dispatch-menu*
+
+The menu opens with the toggles of the last export of the buffer:
+>
+     Conmutadores  (-)
+       s  [ ] Documento completo
+       t  [ ] Tabla de contenidos
+       n  [ ] Numerar secciones
+       c  [ ] Citas (citeproc)
+
+     Exportar
+       h  HTML
+       p  PDF
+       d  Word (docx)
+       m  Markdown (GFM)
+       l  LaTeX (.tex)
+       x  Otro formato…
+<
+Keys on the main screen:
+
+  -       Change a toggle: press `-`, then the key of the toggle.
+  {key}   The key of a target opens its screen, where you choose the mode:
+            f   to a file ("a fichero"), next to the document.
+            o   to a file and open it with the system viewer
+                (|vim.ui.open()|).
+            b   to a buffer ("a buffer"): the output goes to a scratch
+                buffer named `pandoc://{target}/{file}` in a split on the
+                right, with the filetype of the format. The cursor stays in
+                the document. Not available for binary formats.
+          Toggles that make no sense for the chosen target are greyed out
+          and ignored (for example "Numerar secciones" for Markdown).
+  x       Any other output format of your pandoc. The menu closes and a
+          |vim.ui.select()| lists every format of
+          `pandoc --list-output-formats`. The export goes to a file, with
+          the active toggles, and is opened if `open` is set (see
+          |pandoc-dispatch-open|). Text formats are written as
+          `{file}.{format}.{ext}` (`notas.revealjs.html`), so they never
+          overwrite the input. Slide formats (revealjs, slidy, s5,
+          dzslides, slideous, beamer) are always exported standalone.
+  .       Repeat the last export of the buffer.
+  ?       Help: what each key does, which flag each toggle adds and which
+          writer and extension each target uses. `?` or <BS> go back.
+  <BS>    Back to the main screen.
+  q <Esc> Close the menu. Leaving its window closes it too.
+
+==============================================================================
+3. Configuration                                      *pandoc-dispatch-config*
+                                                           *g:pandoc_dispatch*
+
+There is no `setup()`: set the global variable `vim.g.pandoc_dispatch` to a
+table, before or after the plugin loads. Only the keys you give change: >lua
+    vim.g.pandoc_dispatch = {
+      pdf_engine = 'lualatex',
+      open = false,
+      targets = {
+        html = { key = 'w' },                 -- change one field
+        epub = {                              -- add a target
+          key = 'e', label = 'EPUB', writer = 'epub3', ext = 'epub',
+          binary = true, implicit_standalone = true,
+        },
+        docx = false,                         -- remove a target
+      },
+      toggles = { citeproc = { key = 'b' } },
+    }
+<
+Neovim stores a copy of the table, so changing one field afterwards with
+`vim.g.pandoc_dispatch.open = false` has no effect: assign the whole table
+again. The configuration is read at each action; no restart is needed.
+
+An invalid configuration is reported with an error when you export, and
+|:checkhealth| `pandoc_dispatch` explains what is wrong, including unknown
+keys (typos) and keys used twice.
+
+                                                         *pandoc-dispatch-cmd*
+cmd             string (default `'pandoc'`)
+                The pandoc executable: a name in $PATH or a full path.
+
+                                                  *pandoc-dispatch-pdf_engine*
+pdf_engine      string (default `'xelatex'`)
+                Passed as `--pdf-engine` to targets whose writer is `pdf`.
+
+                                                     *pandoc-dispatch-timeout*
+timeout         number (default `120000`)
+                Milliseconds before a running export is stopped.
+
+                                                        *pandoc-dispatch-open*
+open            boolean (default `true`)
+                Whether `:PandocDispatch run` and the `x` key of the menu
+                open the result. The `f` and `o` modes of the menu decide
+                for themselves, and `repeat` repeats the mode it repeats.
+
+                                                     *pandoc-dispatch-readers*
+readers         table (default below)
+                Neovim |filetype| to pandoc reader (`--from`). A filetype
+                that is not listed exports without `--from`, and pandoc
+                guesses the format from the file extension. Entries are
+                merged with the defaults; `false` removes one: >lua
+                  readers = { quarto = 'markdown', org = false }
+<                Defaults: markdown → markdown, org → org, rst → rst,
+                tex → latex.
+
+targets         table, see |pandoc-dispatch-targets|
+toggles         table, see |pandoc-dispatch-toggles|
+
+`targets` and `toggles` are maps from an id to a table. The id of an
+existing entry changes only the fields you give and keeps its place in the
+menu; a new id is added at the end (several new ones, sorted by id);
+`false` removes the entry.
+
+Reserved keys: a target cannot use `q`, `-`, `.`, `?` or `x`, and a toggle
+cannot use `q`. Every key must be a single character.
+
+==============================================================================
+4. Targets                                           *pandoc-dispatch-targets*
+
+A target is a format in the "Exportar" section of the menu. Fields:
+
+    key                 Single character that selects it in the menu.
+    label               Text shown in the menu.
+    writer              pandoc writer (`--to`), with extensions if you
+                        like: `markdown+smart`.
+    ext                 Extension of the output file, appended to the name
+                        of the document without its own extension. Use a
+                        compound one (`gfm.md`) when the format could
+                        overwrite the input.
+    binary              `true` if the output cannot go to a buffer.
+    implicit_standalone `true` if pandoc always produces a complete document
+                        for this writer (pdf, docx), so `--standalone` is
+                        never added.
+    standalone          Optional. `true` adds `--standalone` always (latex:
+                        a .tex without preamble does not compile).
+    defaults            Optional. Name or path of a pandoc defaults file,
+                        added as `--defaults` (see
+                        |pandoc-dispatch-defaults|).
+
+Default targets:
+
+    id     key  writer  output        notes ~
+    html   h    html    `{file}.html`
+    pdf    p    pdf     `{file}.pdf`    binary, uses `pdf_engine`
+    docx   d    docx    `{file}.docx`   binary
+    md     m    gfm     `{file}.gfm.md`
+    latex  l    latex   `{file}.latex.tex`  standalone: the .tex pandoc
+                                        would compile for the PDF
+
+==============================================================================
+5. Toggles                                           *pandoc-dispatch-toggles*
+
+A toggle adds a flag to the pandoc command when it is on. Fields:
+
+    key                 Single character that switches it (after `-`).
+    label               Text shown in the menu.
+    flag                The pandoc option: `--toc`.
+    applies_to          Optional. List of writers where the toggle makes
+                        sense; elsewhere it is greyed out and ignored.
+    needs_standalone    Optional. `true` if the flag only works in a
+                        complete document: `--standalone` is added too.
+
+Default toggles:
+
+    id               key  flag ~
+    standalone       s    `--standalone`
+    toc              t    `--toc` (adds `--standalone`)
+    number_sections  n    `--number-sections` (html, pdf, docx only)
+    citeproc         c    `--citeproc`
+
+==============================================================================
+6. Defaults files                                   *pandoc-dispatch-defaults*
+
+A target can point to a pandoc defaults file, a YAML file with options, so
+your export profiles also work from a terminal or a Makefile: >lua
+    vim.g.pandoc_dispatch = {
+      targets = { pdf = { defaults = 'informe' } },
+    }
+<
+The command then starts with `pandoc --defaults=informe`; the toggles come
+after it, so they add to or override what the file says. Without an
+extension, pandoc looks for `informe.yaml`, first in the directory of the
+document and then in the `defaults` directory of its data directory
+(usually `~/.local/share/pandoc/defaults/`). If the file does not exist,
+pandoc fails and the error says which file it was looking for.
+
+The plugin only reads defaults files, never writes them, and only to answer
+one question: whether the file already enables citeproc (`citeproc: true`,
+or `citeproc` in `filters`). Running citeproc twice prints the bibliography
+twice, so in that case the "c" toggle is greyed out for that target and
+`--citeproc` is not added.
+
+==============================================================================
+7. Errors and the quickfix list                     *pandoc-dispatch-quickfix*
+
+When an export ends, its messages go to the quickfix list, titled
+`pandoc: {target}`, replacing the previous list of the plugin. A list the
+plugin did not create (from |:make| or a grep) is never replaced: if there
+is something to show, a new list is added on top of it, and an export
+without messages leaves it alone. On error the |quickfix-window| opens and
+the cursor stays where it was.
+
+Each entry has a type:
+
+    E   The error, pointing at the document.
+    W   A pandoc warning. With the position from pandoc's JSON log, it
+        points at the exact line and column.
+    I   Something you can do: install a missing LaTeX package or babel
+        language, look at a line of the .tex, or export to LaTeX (key `l`)
+        to see the .tex that failed. The install commands are for Fedora
+        (`dnf`); for a missing package the TeX Live command is given too.
+
+Entries without a type are context from pandoc or LaTeX.
+
+LaTeX noise (prompts such as "Enter file name:", the "Emergency stop" banner)
+and the internal backtraces of pandoc are removed.
+
+==============================================================================
+8. Health check                                       *pandoc-dispatch-health*
+
+|:checkhealth| `pandoc_dispatch` reports:
+
+- the pandoc of `cmd` and its version;
+- the targets whose writer that pandoc does not have
+  (`pandoc --list-output-formats`);
+- the PDF engine, when some target writes PDF;
+- problems in |g:pandoc_dispatch|: invalid values, unknown keys and fields,
+  keys used twice or reserved by the menu.
+
+==============================================================================
+9. Known limitations                             *pandoc-dispatch-limitations*
+
+- A YAML metadata error points to the first line of the YAML block, not to
+  the faulty line: that is all pandoc reports.
+- The `l.NN` line numbers of LaTeX errors refer to the intermediate .tex
+  file, not to the document. Export to LaTeX (key `l`) to read that line.
+- Detecting citeproc in a defaults file is a line-by-line reading, not a
+  YAML parser: anchors, unusual quoting or a `filters` list spread over
+  several lines in flow style are not detected. The only consequence is a
+  duplicated bibliography if you also switch on "c".
+- Validation messages of |g:pandoc_dispatch| include the English "expected"
+  and "got" of Neovim's own validator.
+- The whole buffer is exported: there is no export of a selection or a
+  subtree.
+
+ vim:tw=78:ts=8:ft=help:norl:

@@ -23,6 +23,11 @@ local ROOT = vim.fs.dirname(vim.fs.dirname(vim.fs.abspath(arg[0])))
 local UNIT_DIR = ROOT .. '/tests/unit'
 local FILTER = arg[1] -- nil si no se pasa filtro
 
+-- Con --clean el runtimepath no incluye el repo: sin esto, require() no
+-- encuentra lua/pandoc_dispatch/*. Solo lo usan los tests de módulos
+-- impuros; los puros se cargan con t.load_pure, que lee el fichero.
+vim.opt.rtp:prepend(ROOT)
+
 -- ── Salida ───────────────────────────────────────────────────────────────
 
 -- Nunca print(): en nvim -l pierde saltos de línea y se desordena al

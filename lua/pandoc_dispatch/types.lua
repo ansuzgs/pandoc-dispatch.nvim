@@ -37,5 +37,6 @@
 ---@field ok boolean                  -- code == 0 y sin señal
 ---@field summary string              -- 'ok', '2 avisos', 'error de LaTeX', ...
 ---@field items pd.QfItem[]
+---@field cancelled boolean           -- lo canceló el usuario (señal sin timeout)
 
 return {}

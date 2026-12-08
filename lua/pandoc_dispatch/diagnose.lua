@@ -29,6 +29,9 @@
 --       - después, el resto de líneas del stderr como { type = '' }, en
 --         orden, sin espacios iniciales y sin repetir la que ya se usó en
 --         el primer item.
+--   D8  cancelled = true solo en el caso 'cancelado' de D5; false en todos
+--       los demás (incluido el timeout). Quien llama no debe deducirlo del
+--       summary, que es texto para el usuario.
 --
 -- parse no modifica su argumento.
 
@@ -115,14 +118,14 @@ function M.parse(res)
     else
       summary = n .. ' avisos'
     end
-    return { ok = true, summary = summary, items = items }
+    return { ok = true, summary = summary, items = items, cancelled = false }
   end
 
   -- D5: señales. Cancelar no es un error: no hay nada que enseñar.
   local summary
   if res.signal ~= 0 then
     if res.code ~= 124 then
-      return { ok = false, summary = 'cancelado', items = {} }
+      return { ok = false, summary = 'cancelado', items = {}, cancelled = true } -- D8
     end
     summary = 'tiempo agotado'
   else
@@ -130,7 +133,7 @@ function M.parse(res)
     summary = SUMMARY[res.code] or ('pandoc salió con código %d'):format(res.code)
   end
 
-  return { ok = false, summary = summary, items = errors(ls, res.code, summary) }
+  return { ok = false, summary = summary, items = errors(ls, res.code, summary), cancelled = false }
 end
 
 return M

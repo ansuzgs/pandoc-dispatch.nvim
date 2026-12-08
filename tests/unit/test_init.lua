@@ -49,6 +49,24 @@
 --   I18 El aviso provisional "terminado" de 5c desaparece.
 --
 -- Los tests de 5d escuchan el autocomando Progress (pattern = source).
+--
+-- Paso 5e: quickfix y abrir el resultado (en finish).
+--
+--   I19 Con items, la quickfix se titula 'pandoc: <target>'. Los items E y W
+--       llevan el documento de entrada como fichero; los de contexto
+--       (type '') no llevan fichero.
+--   I20 Si la lista actual es nuestra (título 'pandoc: …') se reemplaza; si
+--       es de otro (:grep, LSP…) se crea una nueva y la suya queda en la pila.
+--       Éxito sin items: nuestra lista se vacía; una ajena no se toca.
+--   I21 Error o timeout: se abre la ventana de quickfix SIN quitar el foco.
+--       Avisos: no se abre.
+--   I22 Cancelado: la quickfix no se toca.
+--   I23 Éxito, con output y _config.open → vim.ui.open(output). Nunca si
+--       hay error o open = false.
+--   I24 Si vim.ui.open devuelve error → vim.notify WARN con ese error.
+--
+-- with_fake pone _config.open = false: ningún test lanza xdg-open de verdad.
+-- Los de I23/I24 sustituyen vim.ui.open por una función que registra.
 
 local pd = require('pandoc_dispatch')
 
@@ -289,12 +307,16 @@ end
 local WAIT_MS = 3000
 
 -- Ejecuta body(notes) con el pandoc falso configurado, las variables de env
--- puestas y vim.notify capturado en notes. Lo restaura TODO aunque body
--- falle, para no contaminar los tests que vienen detrás.
+-- puestas, open = false (nada de xdg-open en los tests) y vim.notify
+-- capturado en notes. Lo restaura TODO aunque body falle, para no
+-- contaminar los tests que vienen detrás.
 local function with_fake(t, env, body)
-  local saved = { cmd = pd._config.cmd, timeout = pd._config.timeout, notify = vim.notify }
+  local saved = {
+    cmd = pd._config.cmd, timeout = pd._config.timeout, open = pd._config.open, notify = vim.notify,
+  }
   local notes = {}
   pd._config.cmd = t.root .. '/tests/bin/pandoc'
+  pd._config.open = false
   for k, v in pairs(env or {}) do
     vim.env[k] = v
   end
@@ -305,19 +327,22 @@ local function with_fake(t, env, body)
 
   local ok, e = pcall(body, notes)
 
-  vim.notify = saved.notify
-  pd._config.cmd = saved.cmd
-  pd._config.timeout = saved.timeout
-  for k in pairs(env or {}) do
-    vim.env[k] = nil
-  end
   -- No dejar procesos vivos, y esperar a que SU on_done los quite de
   -- _running: si no, su callback llegaría durante el test siguiente (y desde
-  -- 5d, con un evento Progress que ese test recogería).
+  -- 5d, con un evento Progress que ese test recogería). Va ANTES de
+  -- restaurar: ese on_done tardío debe ver todavía open = false.
   for _, handle in pairs(pd._running or {}) do
     handle:kill(9)
   end
   vim.wait(WAIT_MS, function() return next(pd._running or {}) == nil end, 10)
+
+  vim.notify = saved.notify
+  pd._config.cmd = saved.cmd
+  pd._config.timeout = saved.timeout
+  pd._config.open = saved.open
+  for k in pairs(env or {}) do
+    vim.env[k] = nil
+  end
   if not ok then
     error(e, 0) -- 0: el mensaje ya trae su posición
   end
@@ -606,6 +631,243 @@ suite.test_5d_09_sin_aviso_provisional = function(t)
   local _, notes = export_and_wait(t, buf, {})
   cleanup(buf, dir)
   t.eq(notes, {}, 'el progreso sustituye a los avisos: ' .. show(notes))
+end
+
+-- 5e ---------------------------------------------------------------------------
+
+local LATEX_43 = { FAKE_PANDOC_CODE = '43', FAKE_PANDOC_STDERR = 'stderr/pdf_latex_43.txt' }
+local AVISO = { FAKE_PANDOC_STDERR = 'stderr/html_aviso_0.txt' }
+
+-- Quickfix vacía (sin listas en la pila) y ventana cerrada.
+local function reset_qf()
+  vim.cmd('cclose')
+  vim.fn.setqflist({}, 'f')
+end
+
+-- Una lista ajena, como la que dejaría :grep.
+local function foreign_list()
+  vim.fn.setqflist({}, ' ', { title = 'grep', items = { { filename = '/tmp/x.c', lnum = 1, text = 'hit' } } })
+end
+
+local function qf_title()
+  return vim.fn.getqflist({ title = 0 }).title
+end
+
+local function qf_stack_size()
+  return vim.fn.getqflist({ nr = '$' }).nr
+end
+
+local function qf_window_open()
+  return vim.fn.getqflist({ winid = 0 }).winid ~= 0
+end
+
+-- Exporta buf a html (el pandoc falso con env) dentro de with_fake y espera.
+-- Si open_result se pasa, sustituye vim.ui.open por una función que guarda
+-- las rutas en opened y devuelve open_result (p. ej. { nil, 'error' }).
+local function export5e(t, buf, env, open_result)
+  local opened = {}
+  local notes
+  local real_open = vim.ui.open
+  local ok, e = pcall(with_fake, t, env, function(n)
+    notes = n
+    if open_result then
+      pd._config.open = true -- with_fake lo restaura
+      ---@diagnostic disable-next-line: duplicate-set-field
+      vim.ui.open = function(path)
+        opened[#opened + 1] = path
+        return open_result[1], open_result[2]
+      end
+    end
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html')
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+  vim.ui.open = real_open
+  if not ok then
+    error(e, 0)
+  end
+  return opened, notes
+end
+
+-- I19 ---------------------------------------------------------------------------
+suite.test_5e_01_error_rellena_la_quickfix = function(t)
+  reset_qf()
+  local buf, path, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  export5e(t, buf, LATEX_43)
+
+  local items = vim.fn.getqflist()
+  local title = qf_title()
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(title, 'pandoc: html')
+  t.ok(#items > 1, 'se esperaban varios items (E y contexto): ' .. show(items))
+  t.eq({ items[1].type, items[1].text }, { 'E', "LaTeX Error: File `footnote.sty' not found." })
+  -- Por número de buffer, no por nombre: nvim_buf_get_name(0) sería el
+  -- buffer ACTUAL (el documento) y daría bien aunque no hubiera fichero.
+  t.eq(items[1].bufnr, buf, 'el item E debe apuntar al documento (' .. path .. ')')
+end
+
+-- I21 ---------------------------------------------------------------------------
+suite.test_5e_02_error_abre_la_ventana_sin_quitar_el_foco = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  vim.api.nvim_set_current_buf(buf)
+  local win = vim.api.nvim_get_current_win()
+  export5e(t, buf, LATEX_43)
+
+  local opened = qf_window_open()
+  local current = vim.api.nvim_get_current_win()
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.ok(opened, 'con un error, la ventana de quickfix debe abrirse')
+  t.eq(current, win, 'abrir la quickfix no debe mover el cursor (falta :wincmd p)')
+end
+
+-- I19 ---------------------------------------------------------------------------
+suite.test_5e_03_contexto_sin_fichero = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  export5e(t, buf, LATEX_43)
+
+  local items = vim.fn.getqflist()
+  reset_qf()
+  cleanup(buf, dir)
+
+  -- Sin esto, con la quickfix vacía el bucle no comprobaría nada.
+  t.ok(#items > 1, 'se esperaban items de contexto: ' .. show(items))
+  for i = 2, #items do
+    t.eq({ items[i].type, items[i].bufnr }, { '', 0 },
+      ('el item %d es contexto: sin tipo ni fichero'):format(i))
+  end
+end
+
+-- I19, I21 ----------------------------------------------------------------------
+suite.test_5e_04_avisos_sin_abrir_la_ventana = function(t)
+  reset_qf()
+  local buf, path, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  export5e(t, buf, AVISO)
+
+  local items = vim.fn.getqflist()
+  local opened = qf_window_open()
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(#items, 1, 'un aviso, un item: ' .. show(items))
+  t.eq({ items[1].type, items[1].bufnr }, { 'W', buf }, 'el aviso debe apuntar al documento (' .. path .. ')')
+  t.ok(not opened, 'los avisos no deben abrir la ventana')
+end
+
+-- I20 ---------------------------------------------------------------------------
+suite.test_5e_05_exito_no_toca_una_lista_ajena = function(t)
+  reset_qf()
+  foreign_list()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  export5e(t, buf, {})
+
+  local got = { qf_title(), qf_stack_size(), #vim.fn.getqflist() }
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(got, { 'grep', 1, 1 }, 'un éxito limpio no debe tocar la lista de :grep')
+end
+
+suite.test_5e_06_exito_vacia_nuestra_lista = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  export5e(t, buf, LATEX_43) -- deja nuestra lista con errores
+  export5e(t, buf, {})       -- y ahora sale bien
+
+  local got = { qf_title(), qf_stack_size(), #vim.fn.getqflist() }
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(got, { 'pandoc: html', 1, 0 }, 'los errores viejos no deben quedarse en la quickfix')
+end
+
+suite.test_5e_07_error_respeta_una_lista_ajena = function(t)
+  reset_qf()
+  foreign_list()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  export5e(t, buf, LATEX_43)
+
+  local got = { qf_title(), qf_stack_size(), vim.fn.getqflist({ nr = 1, title = 0 }).title }
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(got, { 'pandoc: html', 2, 'grep' }, 'la lista de :grep debe quedar debajo en la pila')
+end
+
+-- I22 ---------------------------------------------------------------------------
+suite.test_5e_08_cancelado_no_toca_la_quickfix = function(t)
+  reset_qf()
+  foreign_list()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  with_fake(t, { FAKE_PANDOC_SLEEP = '5', FAKE_PANDOC_STDERR = 'stderr/pdf_latex_43.txt' }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html')
+    vim.wait(100)
+    assert(pd._running[buf]):kill(15)
+    t.ok(wait_free(buf), 'no terminó al cancelar')
+  end)
+
+  local got = { qf_title(), qf_stack_size(), qf_window_open() }
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(got, { 'grep', 1, false }, 'cancelar no debe tocar la quickfix')
+end
+
+-- I23 ---------------------------------------------------------------------------
+suite.test_5e_09_exito_abre_el_resultado = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local opened = export5e(t, buf, {}, { {}, nil })
+  cleanup(buf, dir)
+
+  t.eq(opened, { dir .. '/notas.html' })
+end
+
+suite.test_5e_10_no_abre_si_hay_error = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local opened = export5e(t, buf, LATEX_43, { {}, nil })
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(opened, {}, 'con error no hay nada que abrir')
+end
+
+suite.test_5e_11_no_abre_si_open_es_false = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local opened = {}
+  local real_open = vim.ui.open
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.ui.open = function(path)
+    opened[#opened + 1] = path
+    return {}, nil
+  end
+  local ok, e = pcall(export5e, t, buf, {}) -- with_fake deja open = false
+  vim.ui.open = real_open
+  cleanup(buf, dir)
+  if not ok then
+    error(e, 0)
+  end
+
+  t.eq(opened, {}, 'con open = false no se abre nada')
+end
+
+-- I24 ---------------------------------------------------------------------------
+suite.test_5e_12_error_al_abrir_se_avisa = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local _, notes = export5e(t, buf, {}, { nil, 'xdg-open no encontrado' })
+  cleanup(buf, dir)
+
+  t.ok(find_note(notes, vim.log.levels.WARN, 'xdg-open no encontrado'),
+    'se esperaba un WARN con el error de vim.ui.open; avisos: ' .. show(notes))
 end
 
 return suite

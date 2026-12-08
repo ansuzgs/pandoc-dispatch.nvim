@@ -114,7 +114,7 @@ local CASES = {
     -- Lo que da vim.system tras obj:kill(15): code = 0 pero NO es éxito.
     name = '14_cancelado_con_code_0_no_es_ok',
     res = { code = 0, signal = 15, stderr = '' },
-    ok = false, summary = 'cancelado', items = {},
+    ok = false, summary = 'cancelado', items = {}, cancelled = true,
   },
   {
     -- 124 sin señal lo devolvió pandoc, no vim.system: no es un timeout.
@@ -140,7 +140,8 @@ for _, c in ipairs(CASES) do
   suite['test_' .. c.name] = function(t)
     local diagnose = t.load_pure('pandoc_dispatch.diagnose')
     local got = diagnose.parse(resolve(t, c.res))
-    t.eq(got, { ok = c.ok, summary = c.summary, items = c.items })
+    -- cancelled solo se escribe en el caso que lo activa (D8)
+    t.eq(got, { ok = c.ok, summary = c.summary, items = c.items, cancelled = c.cancelled or false })
   end
 end
 

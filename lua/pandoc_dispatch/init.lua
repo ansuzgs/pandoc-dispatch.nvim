@@ -97,15 +97,62 @@ local function progress(buf, target_id, status, text)
   })
 end
 
--- Final de una exportación. En 5e: quickfix y abrir el resultado.
+local QF_PREFIX = 'pandoc: '
+
+-- 5e: escribe items en la quickfix sin pisar listas ajenas (:grep, LSP…).
+-- Nuestra lista (título 'pandoc: …') se reemplaza; si la actual es de otro,
+-- se crea una nueva y la suya queda debajo en la pila (:colder).
+---@param target_id string
+---@param items table[]
+local function set_qf(target_id, items)
+  local current = vim.fn.getqflist({ title = 0 }).title
+  local ours = current:sub(1, #QF_PREFIX) == QF_PREFIX
+  if #items == 0 and not ours then
+    return -- éxito limpio: nada que decir en una lista que no es nuestra
+  end
+  vim.fn.setqflist({}, ours and 'r' or ' ', { title = QF_PREFIX .. target_id, items = items })
+end
+
+-- Final de una exportación: progreso, quickfix y abrir el resultado.
 ---@param buf integer
 ---@param target_id string
 ---@param c pd.Command
 ---@param res vim.SystemCompleted
-local function finish(buf, target_id, c, res) ---@diagnostic disable-line: unused-local
+---@param input string ruta del documento, capturada al lanzar
+local function finish(buf, target_id, c, res, input)
   local d = require('pandoc_dispatch.diagnose').parse(res)
   -- Cancelado también es 'failed': 'cancel' es una PETICIÓN de cancelar, no un final.
   progress(buf, target_id, d.ok and 'success' or 'failed', d.summary)
+
+  if d.cancelled then
+    return -- lo pidió el usuario: ni quickfix ni abrir nada
+  end
+
+  -- E y W apuntan al documento; el contexto, sin fichero, se ve como
+  -- continuación ('|| texto') y no se puede saltar a él.
+  local items = {}
+  for _, item in ipairs(d.items) do
+    items[#items + 1] = {
+      filename = item.type ~= '' and input or nil,
+      type = item.type,
+      text = item.text,
+    }
+  end
+  set_qf(target_id, items)
+
+  if not d.ok then
+    vim.cmd('copen')
+    vim.cmd('wincmd p') -- copen mueve el cursor; devolverlo a donde estaba
+    return
+  end
+
+  if c.output and M._config.open then
+    -- vim.ui.open no muestra sus errores: los devuelve.
+    local _, err = vim.ui.open(c.output)
+    if err then
+      notify(('no se pudo abrir %s: %s'):format(c.output, err), vim.log.levels.WARN)
+    end
+  end
 end
 
 -- 5c: exporta el buffer actual a target_id en segundo plano.
@@ -113,6 +160,8 @@ end
 function M.run(target_id)
   -- Se fija aquí: cuando pandoc termine, el usuario puede estar en otro buffer.
   local buf = vim.api.nvim_get_current_buf()
+  -- También ahora: si cierran el buffer mientras pandoc trabaja, ya no habría nombre.
+  local input = vim.api.nvim_buf_get_name(buf)
 
   if running[buf] then
     notify('ya hay una exportación en curso en este buffer (:PandocDispatch cancel)',
@@ -131,7 +180,7 @@ function M.run(target_id)
     { cwd = c.cwd, timeout = M._config.timeout },
     function(res)
       running[buf] = nil -- SIEMPRE y lo primero: bien, mal, timeout o cancelado
-      finish(buf, target_id, c, res)
+      finish(buf, target_id, c, res, input)
     end
   )
   if not handle then

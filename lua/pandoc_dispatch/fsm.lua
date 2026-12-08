@@ -4,7 +4,7 @@
 -- El catálogo (destinos y conmutadores, con sus teclas) llega como argumento.
 --
 -- Estado (pd.MenuState):
---   { screen = 'root' | 'toggles' | 'group' | 'closed',
+--   { screen = 'root' | 'toggles' | 'group' | 'help' | 'closed',
 --     target = id del destino (solo en 'group'),
 --     toggles = { [id] = true|false } }
 --
@@ -13,7 +13,6 @@
 --   { kind = 'close' }
 --   { kind = 'run', target = id, mode = 'file'|'open'|'buffer', toggles = {…} }
 --   { kind = 'repeat' }
---   { kind = 'help' }
 --   { kind = 'other', toggles = {…} }                 -- 7.3: otro formato
 --   { kind = 'warn', msg = '…' }
 --
@@ -31,7 +30,7 @@
 --       "binario".
 --   F7  'q' o '<Esc>' en cualquier pantalla → closed, close.
 --   F8  '<BS>' en toggles o group → root, none. En root → root, none.
---   F9  root, '.' → closed, repeat. root, '?' → root, help.
+--   F9  root, '.' → closed, repeat. root, '?' → help, none (7.4).
 --   F10 Tecla sin transición → misma pantalla, warn que incluye la tecla.
 --   F11 Las teclas de destinos y conmutadores salen del catálogo, no de aquí.
 --   F12 Los conmutadores se conservan al navegar (entrar y salir de group…).
@@ -41,6 +40,8 @@
 --       keymap por cada una.
 --   F15 (7.3) root, 'x' → closed, { kind = 'other', toggles = COPIA }: quien
 --       abrió el menú pregunta el formato. 'x' es una tecla especial.
+--   F16 (7.4) help, '?' o '<BS>' → root, none. 'q'/'<Esc>' cierran (F7). Otra
+--       tecla → warn (F10). Los conmutadores se conservan (F12).
 
 local M = {}
 
@@ -97,7 +98,7 @@ local function step_root(state, key, catalog)
   elseif key == '.' then
     return new_state('closed', state.toggles), { kind = 'repeat' } -- F9
   elseif key == '?' then
-    return new_state('root', state.toggles), { kind = 'help' } -- F9
+    return new_state('help', state.toggles), none() -- F9: la ayuda es una pantalla (7.4)
   elseif key == 'x' then
     -- F15: el formato lo pregunta quien abrió el menú, con el menú cerrado.
     return new_state('closed', state.toggles), { kind = 'other', toggles = copy(state.toggles) }
@@ -138,7 +139,15 @@ local function step_group(state, key, catalog)
     { kind = 'run', target = state.target, mode = mode, toggles = copy(state.toggles) }
 end
 
-local STEPS = { root = step_root, toggles = step_toggles, group = step_group }
+-- F16: en la ayuda solo se lee. q, <Esc> y <BS> ya los trata M.step.
+local function step_help(state, key)
+  if key == '?' then
+    return new_state('root', state.toggles), none()
+  end
+  return new_state('help', state.toggles), unknown(key)
+end
+
+local STEPS = { root = step_root, toggles = step_toggles, group = step_group, help = step_help }
 
 ---@param state pd.MenuState
 ---@param key string

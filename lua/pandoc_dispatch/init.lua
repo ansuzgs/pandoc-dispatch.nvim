@@ -188,9 +188,6 @@ local function pick_other_format(cfg, toggles)
   end)
 end
 
-local function not_implemented(what)
-  vim.notify('pandoc-dispatch: ' .. what .. ' sin implementar', vim.log.levels.WARN)
-end
 
 -- API publica
 
@@ -222,8 +219,6 @@ function M.open()
         pick_other_format(cfg, action.toggles or {})
       elseif action.kind == 'repeat' then
         M.repeat_last() -- por M: se puede sustituir (tests, y setup en fase 5)
-      elseif action.kind == 'help' then
-        not_implemented('ayuda') -- fase 7
       end
     end,
   })

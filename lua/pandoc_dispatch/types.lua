@@ -48,12 +48,12 @@
 
 
 ---@class pd.MenuState                -- estado del menú (fsm.lua)
----@field screen 'root'|'toggles'|'group'|'closed'
+---@field screen 'root'|'toggles'|'group'|'help'|'closed'
 ---@field target? string              -- id del destino; solo en 'group'
 ---@field toggles table<string, boolean>
 
 ---@class pd.MenuAction               -- lo que la UI debe hacer tras una tecla
----@field kind 'none'|'close'|'run'|'repeat'|'help'|'warn'|'other'
+---@field kind 'none'|'close'|'run'|'repeat'|'warn'|'other'
 ---@field target? string              -- run
 ---@field mode? 'file'|'open'|'buffer' -- run
 ---@field toggles? table<string, boolean> -- run y other (copia)

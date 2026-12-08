@@ -87,7 +87,7 @@ suite.test_09_target_texto = function(t)
   local f = load(t)
   t.eq(f.target_for('revealjs'), {
     id = 'x:revealjs', key = 'x', label = 'revealjs', writer = 'revealjs', ext = 'revealjs.html',
-    binary = false, implicit_standalone = false,
+    binary = false, implicit_standalone = false, standalone = true,
   })
   local got = {}
   for _, name in ipairs({ 'html5', 'beamer', 'commonmark_x', 'markdown_strict', 'asciidoctor', 'typst',
@@ -107,6 +107,19 @@ suite.test_10_texto_siempre_con_prefijo = function(t)
       t.eq(tg.ext:sub(1, #name + 1), name .. '.', name)
     end
   end
+end
+
+-- W3: presentaciones siempre completas; el resto, sin el campo.
+suite.test_11_presentaciones_standalone = function(t)
+  local f = load(t)
+  local got = {}
+  for _, name in ipairs({ 'revealjs', 'slidy', 's5', 'dzslides', 'slideous', 'beamer', 'html', 'latex', 'docx' }) do
+    got[#got + 1] = { name, f.target_for(name).standalone }
+  end
+  t.eq(got, {
+    { 'revealjs', true }, { 'slidy', true }, { 's5', true }, { 'dzslides', true }, { 'slideous', true },
+    { 'beamer', true }, { 'html', nil }, { 'latex', nil }, { 'docx', nil },
+  })
 end
 
 return suite

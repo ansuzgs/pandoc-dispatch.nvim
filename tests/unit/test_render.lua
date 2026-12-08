@@ -242,4 +242,53 @@ suite.test_14_applies_recibe_el_destino = function(t)
   t.eq(#calls, #catalog.toggles, 'una llamada por conmutador')
 end
 
+-- R9 (7.4) ---------------------------------------------------------------------------
+local HELP_LINES = {
+  ' Ayuda  (? o <BS> para volver)',
+  '   -  cambiar un conmutador',
+  '   .  repetir la última exportación',
+  '   x  otro formato de pandoc',
+  '   q  cerrar',
+  '',
+  ' Conmutadores',
+  '   s  --standalone',
+  '   t  --toc + --standalone',
+  '   n  --number-sections',
+  '   c  --citeproc',
+  '',
+  ' Destinos',
+  '   h  html → .html',
+  '   p  pdf → .pdf (binario)',
+  '   d  docx → .docx (binario)',
+  '   m  gfm → .gfm.md',
+  '   l  latex → .latex.tex',
+}
+
+suite.test_15_ayuda_lineas = function(t)
+  local render, catalog, applies = load(t)
+  t.eq(render.render(state('help', { toc = true }), catalog, applies).lines, HELP_LINES)
+end
+
+suite.test_16_ayuda_resaltado = function(t)
+  local render, catalog, applies = load(t)
+  local out = render.render(state('help', { toc = true }), catalog, applies)
+  local expected = {}
+  for row, line in ipairs(HELP_LINES) do
+    if line:sub(1, 3) == '   ' then
+      expected[#expected + 1] = { row - 1, 3, 4, KEY }
+    elseif line ~= '' then
+      expected[#expected + 1] = { row - 1, 1, #line, TITLE }
+    end
+  end
+  t.eq(sorted(out.highlights), sorted(expected), 'Title y Key; sin On aunque toc esté activo')
+end
+
+suite.test_17_ayuda_defaults = function(t)
+  local render, catalog, applies = load(t)
+  local cat = vim.deepcopy(catalog)
+  cat.targets = { vim.tbl_extend('force', cat.targets[1], { defaults = 'informe' }) }
+  local lines = render.render(state('help'), cat, applies).lines
+  t.eq(lines[#lines], '   h  html → .html · -d informe')
+end
+
 return suite

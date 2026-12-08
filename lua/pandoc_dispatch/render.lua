@@ -36,6 +36,17 @@
 --       writer elegido: nada es Inapt.
 --   R6  closed → { lines = {}, highlights = {} }.
 --   R7  render no modifica sus argumentos.
+--   R9  (7.4) help: en vez de las dos secciones, tres, separadas por una
+--       línea vacía:
+--         ' Ayuda  (? o <BS> para volver)' y los items
+--             - 'cambiar un conmutador', . 'repetir la última exportación',
+--             x 'otro formato de pandoc', q 'cerrar'
+--         ' Conmutadores' y un item por conmutador: su flag, y
+--             ' + --standalone' si needs_standalone.
+--         ' Destinos' y un item por destino: writer .. ' → .' .. ext, y
+--             ' (binario)' si binary, ' · -d ' .. defaults si lleva defaults.
+--       Resaltado como en R4: Title en los títulos, Key en las teclas; nada
+--       de On ni Inapt.
 --   R8  applies se llama como applies(toggle, writer, target): el tercer
 --       argumento (el destino entero) permite a la cáscara pintar en gris lo
 --       que trae el defaults file del destino (argv.applies lo ignora).
@@ -111,6 +122,29 @@ function M.render(state, catalog, applies)
     if on then
       hl(row, ON_FROM, ON_TO, HL.on)
     end
+  end
+
+  -- R9: la ayuda sustituye a las dos secciones. Sale del catálogo, así que
+  -- también explica los destinos y conmutadores que haya añadido el usuario.
+  if state.screen == 'help' then
+    title('Ayuda  (? o <BS> para volver)')
+    item('-', 'cambiar un conmutador')
+    item('.', 'repetir la última exportación')
+    item('x', 'otro formato de pandoc')
+    item('q', 'cerrar')
+    add('')
+    title('Conmutadores')
+    for _, toggle in ipairs(catalog.toggles) do
+      item(toggle.key, toggle.flag .. (toggle.needs_standalone and ' + --standalone' or ''))
+    end
+    add('')
+    title('Destinos')
+    for _, t in ipairs(catalog.targets) do
+      item(t.key, t.writer .. ' → .' .. t.ext
+        .. (t.binary and ' (binario)' or '')
+        .. (t.defaults and (' · -d ' .. t.defaults) or ''))
+    end
+    return { lines = lines, highlights = highlights }
   end
 
   -- En group hay destino elegido; en root y toggles, no (R5).

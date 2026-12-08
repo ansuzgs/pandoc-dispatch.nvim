@@ -247,4 +247,29 @@ suite.test_12_x_cierra_y_pasa_other = function(t)
   t.eq(actions[1] and actions[1].buf, doc, 'con el DOCUMENTO como buffer actual')
 end
 
+-- 7.4: ? repinta con la ayuda y la ventana se ajusta ------------------------------------
+suite.test_13_ayuda_repinta_y_ajusta = function(t)
+  reset()
+  local menu, actions = open()
+  feed('?')
+  local lines = vim.api.nvim_buf_get_lines(menu.buf, 0, -1, false)
+  local expected = render.render(menu.state(), catalog, applies).lines
+  local height = vim.api.nvim_win_get_height(menu.win)
+  local width = vim.api.nvim_win_get_width(menu.win)
+  feed('?')
+  local back = vim.api.nvim_buf_get_lines(menu.buf, 0, 1, false)
+  menu.close()
+
+  t.eq(lines[1], ' Ayuda  (? o <BS> para volver)')
+  t.eq(lines, expected)
+  t.eq(height, #lines, 'alto = líneas de la ayuda')
+  local widest = 0
+  for _, l in ipairs(lines) do
+    widest = math.max(widest, vim.fn.strdisplaywidth(l))
+  end
+  t.ok(width >= widest, ('ancho %d < %d'):format(width, widest))
+  t.eq(back, { ' Conmutadores  (-)' }, '? vuelve a root')
+  t.eq(actions, {}, 'la ayuda no llama a on_action')
+end
+
 return suite

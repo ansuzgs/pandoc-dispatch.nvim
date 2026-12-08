@@ -25,6 +25,9 @@
 --       commonmark* → md; asciidoc* → adoc; typst → typ; org, rst, man, ms,
 --       json, ipynb, icml, opml, fb2 → el propio nombre; docbook*, jats*,
 --       tei → xml; texinfo → texi; cualquier otro → txt.
+--       Las presentaciones (revealjs, slidy, s5, dzslides, slideous, beamer)
+--       llevan además standalone = true (R13): sin -s salen como fragmento,
+--       sin el código que las hace funcionar. El resto no lleva el campo.
 --
 -- Ninguna función modifica sus argumentos.
 
@@ -76,6 +79,9 @@ local TEXT_EXT = {
   { '^texinfo$', 'texi' },
 }
 
+-- W3: presentaciones, que solo funcionan como documento completo.
+local SLIDES = { revealjs = true, slidy = true, s5 = true, dzslides = true, slideous = true, beamer = true }
+
 -- W3: los que usan su propio nombre como extensión.
 local OWN_NAME = {
   org = true, rst = true, man = true, ms = true, json = true,
@@ -104,6 +110,7 @@ function M.target_for(format)
     ext = binary and BINARY[format] or (format .. '.' .. text_ext(format)),
     binary = binary,
     implicit_standalone = binary, -- pandoc ya hace -s en los binarios
+    standalone = SLIDES[format] or nil, -- nil y no false: como en el catálogo
   }
 end
 

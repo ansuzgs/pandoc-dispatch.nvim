@@ -88,8 +88,8 @@
 --       mode → lo que diga open de la configuración (el valor por defecto).
 --   I32 Modo desconocido → ERROR "modo desconocido" y ningún proceso.
 --   I33 M.open() abre el menú (ui.open) y sus acciones van a M.run
---       (run), M.repeat_last (repeat) o un WARN "ayuda" sin implementar
---       (help). :PandocDispatch sin argumentos abre el menú.
+--       (run) o M.repeat_last (repeat). Desde 7.4 '?' es una pantalla del
+--       menú: ni acción ni aviso. :PandocDispatch sin argumentos abre el menú.
 --
 -- Paso 4.6: modo buffer (el stdout de pandoc a un buffer).
 --
@@ -1252,7 +1252,7 @@ suite.test_45_09_menu_exporta_el_documento = function(t)
     'pandoc debía exportar notas.md a html con --toc: ' .. vim.inspect(argv))
 end
 
-suite.test_45_10_punto_repite_y_ayuda_avisa = function(t)
+suite.test_45_10_punto_repite_y_ayuda_es_una_pantalla = function(t)
   local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
   local repeated = 0
   local real = pd.repeat_last
@@ -1266,8 +1266,14 @@ suite.test_45_10_punto_repite_y_ayuda_avisa = function(t)
 
     pd.open()
     feed('?')
-    t.ok(find_note(notes, vim.log.levels.WARN, 'ayuda'),
-      '"?" debe avisar de que la ayuda no está: ' .. show(notes))
+    local first -- primera línea del flotante (menu_lines está más abajo)
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_get_config(win).relative ~= '' then
+        first = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, 1, false)[1]
+      end
+    end
+    t.eq(first, ' Ayuda  (? o <BS> para volver)', 'el menú sigue abierto, con la ayuda')
+    t.eq(notes, {}, '"?" ya no avisa de nada')
     feed('q')
   end)
   pd.repeat_last = real
@@ -2243,7 +2249,7 @@ suite.test_73_02_elegir_exporta_con_los_conmutadores = function(t)
   clear_formats()
 
   t.eq(vim.list_slice(without_log(argv) or {}, 2), {
-    -- toc lleva needs_standalone: --standalone también con un destino sintetizado.
+    -- revealjs es una presentación: --standalone siempre (y una sola vez con toc).
     '--from=markdown', '--to=revealjs', '--standalone', '--toc', '--output=notas.revealjs.html', '--', 'notas.md',
   })
   t.ok(exists, 'el fichero de salida existe')

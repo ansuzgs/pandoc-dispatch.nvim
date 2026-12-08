@@ -108,7 +108,8 @@ local CASES = {
   },
   { name = '15_bs_en_root_no_hace_nada', keys = { '<BS>' }, state = { screen = 'root', toggles = {} }, action = { kind = 'none' } },
   { name = '16_punto_repite', keys = { '.' }, state = { screen = 'closed', toggles = {} }, action = { kind = 'repeat' } },
-  { name = '17_interrogacion_ayuda', keys = { '?' }, state = { screen = 'root', toggles = {} }, action = { kind = 'help' } },
+  -- 7.4: la ayuda es una pantalla del menú, ya no una acción.
+  { name = '17_interrogacion_ayuda', keys = { '?' }, state = { screen = 'help', toggles = {} }, action = { kind = 'none' } },
 
   -- Teclas sin transición (F10) ------------------------------------------------------
   {
@@ -152,6 +153,25 @@ local CASES = {
     name = '23_initial_con_conmutadores_previos',
     initial = { toc = true },
     keys = { 'h', 'f' },
+    state = { screen = 'closed', toggles = { toc = true } },
+    action = { kind = 'run', target = 'html', mode = 'file', toggles = { toc = true } },
+  },
+
+  -- F16 (7.4) ------------------------------------------------------------------------
+  { name = '31_ayuda_interrogacion_vuelve', keys = { '?', '?' }, state = { screen = 'root', toggles = {} }, action = { kind = 'none' } },
+  { name = '32_ayuda_bs_vuelve', keys = { '?', '<BS>' }, state = { screen = 'root', toggles = {} }, action = { kind = 'none' } },
+  { name = '33_ayuda_q_cierra', keys = { '?', 'q' }, state = { screen = 'closed', toggles = {} }, action = { kind = 'close' } },
+  { name = '34_ayuda_esc_cierra', keys = { '?', '<Esc>' }, state = { screen = 'closed', toggles = {} }, action = { kind = 'close' } },
+  {
+    name = '35_ayuda_otra_tecla_avisa',
+    keys = { '?', 'h' },
+    state = { screen = 'help', toggles = {} },
+    action = { kind = 'warn', msg_has = 'h' },
+  },
+  {
+    name = '36_ayuda_conserva_los_conmutadores',
+    initial = { toc = true },
+    keys = { '?', '<BS>', 'h', 'f' },
     state = { screen = 'closed', toggles = { toc = true } },
     action = { kind = 'run', target = 'html', mode = 'file', toggles = { toc = true } },
   },

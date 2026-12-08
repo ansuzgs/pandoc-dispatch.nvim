@@ -30,7 +30,7 @@
 --         screen 'closed' → CIERRA PRIMERO y después on_action(action) si es
 --                           run, repeat u other (7.3), para que el buffer actual sea el
 --                           documento (close no llama a on_action)
---         si no           → on_action(action) si es help, y repinta
+--         si no           → repinta (la ayuda es una pantalla, 7.4)
 --   U7  WinLeave del menú → se cierra, sin on_action.
 --   U8  close() es idempotente. Abrir con un menú abierto cierra el anterior.
 --   U9  Define PandocDispatchTitle/Key/On/Inapt con default = true (enlazan a
@@ -54,7 +54,7 @@ local LINKS = {
 }
 
 -- Acciones que no son de la UI: se entregan a quien abrió el menú.
-local FORWARD = { run = true, ['repeat'] = true, help = true, other = true } -- other: 7.3
+local FORWARD = { run = true, ['repeat'] = true, other = true } -- other: 7.3
 
 -- El menú abierto, si hay uno (U8).
 ---@type pd.Menu?

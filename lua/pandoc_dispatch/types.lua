@@ -64,4 +64,13 @@
 ---@field state fun(): pd.MenuState
 ---@field close fun()
 
+---@class pd.Config                   -- config.resolve / config.get
+---@field cmd string
+---@field pdf_engine string
+---@field timeout integer
+---@field open boolean
+---@field readers table<string, string>
+---@field targets pd.Target[]
+---@field toggles pd.Toggle[]
+
 return {}

@@ -4,13 +4,12 @@
 --
 --   I1  targets.lua expone M.readers: filetype de Neovim → reader de pandoc.
 --       Como mínimo markdown, org, rst y tex (tex → latex).
---   I2  init.lua expone M._config con los valores por defecto:
---       cmd = 'pandoc', pdf_engine = 'xelatex', timeout = 120000, open = true.
---       (Es provisional: setup() llega en la fase 5. El _ indica "solo para
---       tests y para uso interno".)
+--   I2  Valores por defecto (config.defaults, desde 5.2): cmd = 'pandoc',
+--       pdf_engine = 'xelatex', timeout = 120000, open = true. Los tests
+--       cambian la configuración con vim.g.pandoc_dispatch (set_cfg).
 --   I3  M._request_for(buf, target_id) → pd.Request | nil, err
 --       - path: ruta absoluta del buffer; filetype: vim.bo[buf].filetype;
---         mode 'file'; toggles {}; pdf_engine de _config; readers del catálogo.
+--         mode 'file'; toggles {}; pdf_engine de la configuración; readers del catálogo.
 --   I4  Buffer sin nombre, o que no es un fichero (buftype ~= '') → nil, err.
 --   I5  Si el buffer tiene cambios, se guarda antes (:update). Sin cambios,
 --       no se escribe nada.
@@ -20,13 +19,13 @@
 --
 --   I7  M._command_for(buf, target_id) → pd.Command | nil, err
 --       = _request_for + argv.build con el catálogo de targets.lua.
---   I8  cmd[1] es _config.cmd; el resto del argv no cambia.
+--   I8  cmd[1] es cmd de la configuración; el resto del argv no cambia.
 --   I9  Los errores de _request_for y de argv.build se devuelven tal cual.
 --
 -- Paso 5c: lanzar el proceso desde M.run(target_id).
 --
 --   I10 M.run exporta el buffer ACTUAL: _command_for + job.run con el cwd
---       del comando y _config.timeout. Expone M._running (buf → handle).
+--       del comando y timeout de la configuración. Expone M._running (buf → handle).
 --   I11 Mientras dura, M._running[buf] tiene el handle; al terminar (bien,
 --       mal o por timeout) se quita.
 --   I12 Si ya hay una exportación en ese buffer → vim.notify WARN que
@@ -36,7 +35,7 @@
 --   I14 Ejecutable inexistente → vim.notify ERROR que menciona checkhealth;
 --       M._running queda vacío.
 --
--- Los tests de 5c usan el pandoc falso: _config.cmd apunta a tests/bin/pandoc
+-- Los tests de 5c usan el pandoc falso: cmd de la configuración apunta a tests/bin/pandoc
 -- y sus variables se ponen con vim.env (los procesos hijos heredan el entorno).
 --
 -- Paso 5d: progreso con nvim_echo({…}, …, { kind = 'progress' }).
@@ -61,11 +60,11 @@
 --   I21 Error o timeout: se abre la ventana de quickfix SIN quitar el foco.
 --       Avisos: no se abre.
 --   I22 Cancelado: la quickfix no se toca.
---   I23 Éxito, con output y _config.open → vim.ui.open(output). Nunca si
+--   I23 Éxito, con output y open de la configuración → vim.ui.open(output). Nunca si
 --       hay error o open = false.
 --   I24 Si vim.ui.open devuelve error → vim.notify WARN con ese error.
 --
--- with_fake pone _config.open = false: ningún test lanza xdg-open de verdad.
+-- with_fake pone open de la configuración = false: ningún test lanza xdg-open de verdad.
 -- Los de I23/I24 sustituyen vim.ui.open por una función que registra.
 --
 -- Paso 5f: M.cancel() (:PandocDispatch cancel).
@@ -86,7 +85,7 @@
 --   I30 M.run(target_id, opts), opts = { mode, toggles }. Los conmutadores
 --       llegan al argv de pandoc.
 --   I31 Abrir el resultado: mode 'open' → siempre; 'file' → nunca; sin
---       mode → lo que diga _config.open (el valor por defecto).
+--       mode → lo que diga open de la configuración (el valor por defecto).
 --   I32 Modo desconocido → ERROR "modo desconocido" y ningún proceso.
 --   I33 M.open() abre el menú (ui.open) y sus acciones van a M.run
 --       (run), M.repeat_last (repeat) o un WARN "ayuda" sin implementar
@@ -121,8 +120,26 @@
 --   S6  Lo guardado es una COPIA: modificar después la tabla de conmutadores
 --       que se pasó no lo cambia.
 --   S7  Cada buffer tiene lo suyo.
+--
+-- Paso 5.2: la configuración sale de config.get() (vim.g.pandoc_dispatch).
+--
+--   K1  cmd, pdf_engine, timeout, open y readers de vim.g llegan al comando
+--       y al job.
+--   K2  Los destinos y conmutadores de vim.g se usan en el menú, en argv y en
+--       el modo buffer: un destino nuevo se exporta con su tecla.
+--   K3  Configuración inválida → vim.notify ERROR "configuración inválida: …"
+--       con la ruta del campo; ni proceso ni menú.
 
 local pd = require('pandoc_dispatch')
+
+-- Cambia una clave de vim.g.pandoc_dispatch. vim.g devuelve COPIAS:
+-- vim.g.pandoc_dispatch.open = false no haría nada; hay que reasignar la
+-- tabla entera.
+local function set_cfg(key, value)
+  local g = vim.g.pandoc_dispatch or {}
+  g[key] = value
+  vim.g.pandoc_dispatch = g
+end
 
 -- Buffer asociado a un fichero real en un directorio temporal.
 -- Devuelve buf, path y dir; se limpia con cleanup(buf, dir).
@@ -164,9 +181,9 @@ end
 
 -- I2 ---------------------------------------------------------------------------
 suite.test_5a_02_config_por_defecto = function(t)
-  t.ok(type(pd._config) == 'table', 'init.lua debe exponer M._config')
+  local defaults = require('pandoc_dispatch.config').defaults
   t.eq(
-    { pd._config.cmd, pd._config.pdf_engine, pd._config.timeout, pd._config.open },
+    { defaults.cmd, defaults.pdf_engine, defaults.timeout, defaults.open },
     { 'pandoc', 'xelatex', 120000, true }
   )
 end
@@ -192,11 +209,11 @@ end
 
 suite.test_5a_04_pdf_engine_sale_de_config = function(t)
   local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
-  local before = pd._config.pdf_engine
-  pd._config.pdf_engine = 'lualatex'
+  local before = vim.g.pandoc_dispatch
+  set_cfg('pdf_engine', 'lualatex')
 
   local req = pd._request_for(buf, 'pdf')
-  pd._config.pdf_engine = before -- restaurar ANTES de comprobar
+  vim.g.pandoc_dispatch = before -- restaurar ANTES de comprobar
   cleanup(buf, dir)
 
   t.eq(req and req.pdf_engine, 'lualatex')
@@ -298,11 +315,11 @@ end
 -- I8 ---------------------------------------------------------------------------
 suite.test_5b_02_cmd1_sale_de_config = function(t)
   local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
-  local before = pd._config.cmd
-  pd._config.cmd = '/ruta/al/falso'
+  local before = vim.g.pandoc_dispatch
+  set_cfg('cmd', '/ruta/al/falso')
 
   local c = pd._command_for(buf, 'html')
-  pd._config.cmd = before -- restaurar ANTES de comprobar
+  vim.g.pandoc_dispatch = before -- restaurar ANTES de comprobar
   cleanup(buf, dir)
 
   t.ok(c, 'se esperaba un comando')
@@ -312,14 +329,14 @@ suite.test_5b_02_cmd1_sale_de_config = function(t)
     'el resto del argv no debe cambiar')
 end
 
--- I7 (cadena completa: _config → request → build) ------------------------------
+-- I7 (cadena completa: configuración → request → build) ------------------------------
 suite.test_5b_03_pdf_engine_llega_al_argv = function(t)
   local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
-  local before = pd._config.pdf_engine
-  pd._config.pdf_engine = 'lualatex'
+  local before = vim.g.pandoc_dispatch
+  set_cfg('pdf_engine', 'lualatex')
 
   local c = pd._command_for(buf, 'pdf')
-  pd._config.pdf_engine = before
+  vim.g.pandoc_dispatch = before
   cleanup(buf, dir)
 
   t.ok(c, 'se esperaba un comando')
@@ -365,12 +382,10 @@ local WAIT_MS = 3000
 -- capturado en notes. Lo restaura TODO aunque body falle, para no
 -- contaminar los tests que vienen detrás.
 local function with_fake(t, env, body)
-  local saved = {
-    cmd = pd._config.cmd, timeout = pd._config.timeout, open = pd._config.open, notify = vim.notify,
-  }
+  local saved = { g = vim.g.pandoc_dispatch, notify = vim.notify }
   local notes = {}
-  pd._config.cmd = t.root .. '/tests/bin/pandoc'
-  pd._config.open = false
+  set_cfg('cmd', t.root .. '/tests/bin/pandoc')
+  set_cfg('open', false)
   for k, v in pairs(env or {}) do
     vim.env[k] = v
   end
@@ -391,9 +406,7 @@ local function with_fake(t, env, body)
   vim.wait(WAIT_MS, function() return next(pd._running or {}) == nil end, 10)
 
   vim.notify = saved.notify
-  pd._config.cmd = saved.cmd
-  pd._config.timeout = saved.timeout
-  pd._config.open = saved.open
+  vim.g.pandoc_dispatch = saved.g
   for k in pairs(env or {}) do
     vim.env[k] = nil
   end
@@ -489,7 +502,7 @@ suite.test_5c_05_ejecutable_inexistente = function(t)
   vim.api.nvim_set_current_buf(buf)
 
   with_fake(t, {}, function(notes)
-    pd._config.cmd = '/no/existe/pandoc' -- with_fake lo restaura
+    set_cfg('cmd', '/no/existe/pandoc') -- with_fake lo restaura
     pd.run('html')
     t.ok(find_note(notes, vim.log.levels.ERROR, 'checkhealth'),
       'se esperaba un ERROR que mencione checkhealth; avisos: ' .. show(notes))
@@ -504,10 +517,10 @@ suite.test_5c_06_timeout_de_config_llega_al_job = function(t)
   vim.api.nvim_set_current_buf(buf)
 
   with_fake(t, { FAKE_PANDOC_SLEEP = '5' }, function()
-    pd._config.timeout = 200 -- with_fake lo restaura
+    set_cfg('timeout', 200) -- with_fake lo restaura
     local t0 = vim.uv.hrtime()
     pd.run('html')
-    t.ok(wait_free(buf), 'no terminó: ¿se pasa _config.timeout a job.run?')
+    t.ok(wait_free(buf), 'no terminó: ¿se pasa timeout de la configuración a job.run?')
     local secs = (vim.uv.hrtime() - t0) / 1e9
     t.ok(secs < 1, ('con timeout de 200 ms tardó %.1f s'):format(secs))
   end)
@@ -616,7 +629,7 @@ suite.test_5d_05_timeout = function(t)
   local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
   local events
   with_progress(t, { FAKE_PANDOC_SLEEP = '5' }, function(ev)
-    pd._config.timeout = 200 -- with_fake lo restaura
+    set_cfg('timeout', 200) -- with_fake lo restaura
     vim.api.nvim_set_current_buf(buf)
     pd.run('html')
     t.ok(wait_free(buf), 'no terminó por timeout')
@@ -649,7 +662,7 @@ suite.test_5d_07_sin_progreso_si_no_arranca = function(t)
     vim.api.nvim_set_current_buf(unnamed)
     pd.run('html') -- buffer sin fichero
 
-    pd._config.cmd = '/no/existe/pandoc' -- with_fake lo restaura
+    set_cfg('cmd', '/no/existe/pandoc') -- with_fake lo restaura
     vim.api.nvim_set_current_buf(buf)
     pd.run('html') -- ejecutable inexistente
 
@@ -725,7 +738,7 @@ local function export5e(t, buf, env, open_result)
   local ok, e = pcall(with_fake, t, env, function(n)
     notes = n
     if open_result then
-      pd._config.open = true -- with_fake lo restaura
+      set_cfg('open', true) -- with_fake lo restaura
       ---@diagnostic disable-next-line: duplicate-set-field
       vim.ui.open = function(path)
         opened[#opened + 1] = path
@@ -1055,7 +1068,7 @@ local function float_count()
 end
 
 -- Exporta buf a html con M.run(target, opts) y el pandoc falso. config_open
--- fija _config.open. Devuelve las rutas abiertas, los avisos y el argv que
+-- fija open de la configuración. Devuelve las rutas abiertas, los avisos y el argv que
 -- recibió pandoc (nil si no se lanzó).
 local function run45(t, buf, target, opts, config_open)
   local dir = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ':h')
@@ -1064,7 +1077,7 @@ local function run45(t, buf, target, opts, config_open)
   local real_open = vim.ui.open
   local ok, e = pcall(with_fake, t, { FAKE_PANDOC_ARGV = dump }, function(n)
     notes = n
-    pd._config.open = config_open -- with_fake lo restaura
+    set_cfg('open', config_open) -- with_fake lo restaura
     ---@diagnostic disable-next-line: duplicate-set-field
     vim.ui.open = function(path)
       opened[#opened + 1] = path
@@ -1139,7 +1152,7 @@ suite.test_45_06_sin_modo_manda_config = function(t)
     got[#got + 1] = #run45(t, buf, 'html', nil, config_open)
     cleanup(buf, dir)
   end
-  t.eq(got, { 1, 0 }, 'sin modo: abre si _config.open, y si no, no')
+  t.eq(got, { 1, 0 }, 'sin modo: abre si open de la configuración, y si no, no')
 end
 
 -- I32 ---------------------------------------------------------------------------
@@ -1246,7 +1259,7 @@ local function export46(t, buf, target, env, config_open)
   local real_open = vim.ui.open
   local ok, e = pcall(with_fake, t, env, function(n)
     notes = n
-    pd._config.open = config_open or false
+    set_cfg('open', config_open or false)
     ---@diagnostic disable-next-line: duplicate-set-field
     vim.ui.open = function(path)
       opened[#opened + 1] = path
@@ -1491,7 +1504,7 @@ suite.test_51_03_pandoc_no_encontrado_no_guarda = function(t)
   local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
   local got
   with_fake(t, {}, function()
-    pd._config.cmd = '/no/existe/pandoc' -- with_fake lo restaura
+    set_cfg('cmd', '/no/existe/pandoc') -- with_fake lo restaura
     vim.api.nvim_set_current_buf(buf)
     pd.run('html', { mode = 'file' })
     got = pd._last and pd._last[buf]
@@ -1648,6 +1661,110 @@ suite.test_51_11_menu_y_luego_repetir = function(t)
     t.ok(vim.tbl_contains(argv or {}, '--toc') and vim.tbl_contains(argv or {}, '--to=html'),
       name .. ': debía repetirse html con --toc: ' .. vim.inspect(argv))
   end
+end
+
+-- 5.2 --------------------------------------------------------------------------
+
+-- K1 ---------------------------------------------------------------------------
+suite.test_52_01_readers_de_vim_g = function(t)
+  local buf, _, dir = file_buffer('notas.qmd', { '# Hola' }, 'quarto')
+  local before = vim.g.pandoc_dispatch
+  set_cfg('readers', { quarto = 'markdown' })
+  local c = pd._command_for(buf, 'html')
+  vim.g.pandoc_dispatch = before
+  cleanup(buf, dir)
+
+  t.ok(c and vim.tbl_contains(c.cmd, '--from=markdown'),
+    'un filetype añadido en vim.g debe dar --from: ' .. vim.inspect(c))
+end
+
+-- K2 (de punta a punta: vim.g → menú → argv → pandoc) ----------------------------
+suite.test_52_02_destino_nuevo_desde_el_menu = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local dump = dir .. '/argv.txt'
+  local lines
+  with_fake(t, { FAKE_PANDOC_ARGV = dump }, function()
+    set_cfg('targets', {
+      epub = { key = 'e', label = 'EPUB', writer = 'epub3', ext = 'epub', binary = true, implicit_standalone = true },
+    })
+    vim.api.nvim_set_current_buf(buf)
+    pd.open()
+    lines = menu_lines()
+    feed('e')
+    feed('f')
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+  local argv = take_argv(dump)
+  cleanup(buf, dir)
+
+  t.ok(lines and vim.tbl_contains(lines, '   e  EPUB'), 'el menú debe mostrar el destino: ' .. vim.inspect(lines))
+  t.ok(vim.tbl_contains(argv or {}, '--to=epub3') and vim.tbl_contains(argv or {}, '--output=notas.epub'),
+    'pandoc debía exportar a epub3: ' .. vim.inspect(argv))
+end
+
+suite.test_52_03_tecla_cambiada = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local dump = dir .. '/argv.txt'
+  with_fake(t, { FAKE_PANDOC_ARGV = dump }, function()
+    set_cfg('targets', { html = { key = 'w' } })
+    set_cfg('toggles', { toc = { key = 'i' } })
+    vim.api.nvim_set_current_buf(buf)
+    pd.open()
+    feed('-')
+    feed('i')
+    feed('w')
+    feed('f')
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+  local argv = take_argv(dump)
+  cleanup(buf, dir)
+
+  t.ok(vim.tbl_contains(argv or {}, '--to=html') and vim.tbl_contains(argv or {}, '--toc'),
+    'con las teclas cambiadas debía exportar html con --toc: ' .. vim.inspect(argv))
+end
+
+suite.test_52_04_destino_nuevo_a_buffer = function(t)
+  reset_out()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  with_fake(t, { FAKE_PANDOC_STDOUT = 'stdout/html_basico.html' }, function()
+    set_cfg('targets', {
+      web = { key = 'x', label = 'Web', writer = 'html5', ext = 'html', binary = false, implicit_standalone = false },
+    })
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('web', { mode = 'buffer' })
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+  local out = out_buf('web', buf)
+  local ft = out and vim.bo[out].filetype
+  reset_out()
+  cleanup(buf, dir)
+
+  t.eq(ft, 'html', 'el filetype sale del ext del destino configurado')
+end
+
+-- K3 ---------------------------------------------------------------------------
+suite.test_52_05_configuracion_invalida = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local got = {}
+  with_fake(t, {}, function(notes)
+    set_cfg('timeout', 'mucho')
+    vim.api.nvim_set_current_buf(buf)
+
+    pd.run('html')
+    got.run = find_note(notes, vim.log.levels.ERROR, 'configuración inválida') ~= nil
+    got.timeout = find_note(notes, vim.log.levels.ERROR, 'timeout') ~= nil
+    got.running = pd._running[buf] ~= nil
+
+    pd.open()
+    got.menu = float_count()
+    got.open = #notes >= 2 and notes[#notes].level == vim.log.levels.ERROR
+    if got.menu > 0 then
+      feed('q')
+    end
+  end)
+  cleanup(buf, dir)
+
+  t.eq(got, { run = true, timeout = true, running = false, menu = 0, open = true })
 end
 
 return suite

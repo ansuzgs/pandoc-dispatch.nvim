@@ -7,6 +7,12 @@ set -eu
 # Fixtures relativos al script, no al cwd (job lanza en la carpeta del documento).
 fix="$(dirname "$0")/../fixtures"
 
+# 0. --version: lo pide :checkhealth. Antes que nada.
+if [ "${1:-}" = "--version" ]; then
+  echo "pandoc 0.0-falso"
+  exit 0
+fi
+
 # 1. Volcar cwd y argumentos, uno por línea.
 if [ -n "${FAKE_PANDOC_ARGV:-}" ]; then
   printf '%s\n' "$PWD" "$@" > "$FAKE_PANDOC_ARGV"

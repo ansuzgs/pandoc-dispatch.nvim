@@ -167,4 +167,113 @@ suite.test_11_claves_desconocidas_se_ignoran = function(t)
   t.eq({ cfg.pdf_engine, cfg.targets[1].key }, { 'xelatex', 'h' })
 end
 
+-- lint (5.3) ----------------------------------------------------------------------
+
+-- Un destino nuevo completo con esa tecla.
+local function target(key)
+  return { key = key, label = 'X', writer = 'html', ext = 'x.html', binary = false, implicit_standalone = false }
+end
+
+local function lint(t, user)
+  local ok, out = pcall(config.lint, user)
+  t.ok(ok, 'lint no debe lanzar errores: ' .. tostring(out))
+  return out
+end
+
+local function levels(entries)
+  local out = {}
+  for i, e in ipairs(entries or {}) do
+    out[i] = e.level
+  end
+  return out
+end
+
+local function has(msg, ...)
+  for _, part in ipairs({ ... }) do
+    if not (type(msg) == 'string' and msg:find(part, 1, true)) then
+      return false
+    end
+  end
+  return true
+end
+
+-- L8 ---------------------------------------------------------------------------
+suite.test_12_lint_sin_configuracion = function(t)
+  t.eq(lint(t, nil), { { level = 'ok', msg = 'configuración válida' } })
+end
+
+-- L1 ---------------------------------------------------------------------------
+suite.test_13_lint_invalida = function(t)
+  local out = lint(t, { timeout = 'mucho', pdf_engin = 'x' })
+  t.eq(levels(out), { 'error' }, 'solo el error de resolve: ' .. vim.inspect(out))
+  t.ok(has(out[1].msg, 'timeout'), out[1].msg)
+end
+
+-- L2, L3 -------------------------------------------------------------------------
+suite.test_14_lint_claves_y_campos_desconocidos = function(t)
+  local out = lint(t, { pdf_engin = 'lualatex', targets = { html = { kye = 'w', id = 'html' } } })
+  t.eq(levels(out), { 'warn', 'warn' }, vim.inspect(out))
+  t.ok(has(out[1].msg, 'pdf_engin', 'clave desconocida', 'pdf_engine'), out[1].msg)
+  t.ok(has(out[2].msg, 'targets.html.kye', 'campo desconocido'), out[2].msg)
+end
+
+-- L4 ---------------------------------------------------------------------------
+suite.test_15_lint_dos_destinos_misma_tecla = function(t)
+  local out = lint(t, { targets = { web = target('h') } })
+  t.eq(levels(out), { 'error' }, vim.inspect(out))
+  t.ok(has(out[1].msg, 'targets.html, targets.web', "'h'"), out[1].msg)
+end
+
+-- L5 ---------------------------------------------------------------------------
+suite.test_16_lint_dos_conmutadores_misma_tecla = function(t)
+  local out = lint(t, { toggles = { citeproc = { key = 't' } } })
+  t.eq(levels(out), { 'error' }, vim.inspect(out))
+  t.ok(has(out[1].msg, 'toggles.citeproc, toggles.toc', "'t'"), out[1].msg)
+end
+
+-- L6 ---------------------------------------------------------------------------
+suite.test_17_lint_destino_con_tecla_reservada = function(t)
+  local out = lint(t, { targets = { a = target('q'), b = target('-'), c = target('.'), d = target('?') } })
+  t.eq(levels(out), { 'error', 'error', 'error', 'error' }, vim.inspect(out))
+  for i, id in ipairs({ 'a', 'b', 'c', 'd' }) do
+    t.ok(has(out[i].msg, 'targets.' .. id, 'reservada'), out[i].msg)
+  end
+end
+
+-- L7 ---------------------------------------------------------------------------
+suite.test_18_lint_conmutador_con_q = function(t)
+  local function toggle(key) return { key = key, label = 'X', flag = '--x' } end
+  local out = lint(t, { toggles = { x = toggle('q'), y = toggle('-'), z = toggle('.') } })
+  t.eq(levels(out), { 'error' }, 'solo q es reservada en conmutadores: ' .. vim.inspect(out))
+  t.ok(has(out[1].msg, 'toggles.x', "'q'", 'reservada'), out[1].msg)
+end
+
+-- Sin falsos positivos -------------------------------------------------------------
+suite.test_19_lint_sin_falsos_positivos = function(t)
+  -- 't' la usa el conmutador toc (otra pantalla); 'f' es un modo (solo en el grupo).
+  local out = lint(t, { targets = { a = target('t'), b = target('f') } })
+  t.eq(out, { { level = 'ok', msg = 'configuración válida' } })
+end
+
+suite.test_20_lint_no_modifica_al_usuario = function(t)
+  local user = { pdf_engin = 'x', targets = { web = target('h'), html = { kye = 'w' } } }
+  local before = vim.deepcopy(user)
+  lint(t, user)
+  t.eq(user, before)
+end
+
+-- Orden: por msg, sea cual sea el orden en que se detecten. 'zz' es una clave
+-- de primer nivel (se mira antes) pero va la última.
+suite.test_21_lint_ordenado_por_msg = function(t)
+  local out = lint(t, { zz = 1, targets = { web = target('h'), html = { kye = 'w' } } })
+  local msgs = {}
+  for i, e in ipairs(out or {}) do
+    msgs[i] = e.msg
+  end
+  local sorted = vim.deepcopy(msgs)
+  table.sort(sorted)
+  t.eq(#msgs, 3, vim.inspect(out))
+  t.eq(msgs, sorted, 'las entradas deben salir ordenadas por msg')
+end
+
 return suite

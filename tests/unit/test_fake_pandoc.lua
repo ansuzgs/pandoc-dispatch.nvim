@@ -10,6 +10,8 @@
 --   FAKE_PANDOC_ARGV    fichero donde escribe el cwd y un argumento por línea
 --
 -- Si sale con 0 y recibe --output=X, crea X (relativo a su cwd).
+-- Con --version como primer argumento imprime 'pandoc 0.0-falso' y sale con 0
+-- (lo usa :checkhealth).
 --
 -- Estos tests NO son puros: lanzan procesos con vim.system.
 
@@ -138,6 +140,13 @@ suite.test_11_escribe_stdout_antes_de_dormir = function(t)
   }):wait()
   t.eq({ r.code, r.signal }, { 124, 15 }, 'debería acabar por timeout')
   t.eq(r.stdout, t.fixture('stdout/html_basico.html'))
+end
+
+-- :checkhealth (5.3) pide la versión.
+suite.test_12_version = function(t)
+  local r = run(t, { '--version' }, { FAKE_PANDOC_CODE = '43', FAKE_PANDOC_STDERR = 'stderr/pdf_latex_43.txt' })
+  t.eq({ r.code, r.stdout, r.stderr }, { 0, 'pandoc 0.0-falso\n', '' },
+    '--version gana a cualquier variable: sale 0 y solo imprime la versión')
 end
 
 return suite

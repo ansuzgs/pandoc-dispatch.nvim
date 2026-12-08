@@ -17,6 +17,7 @@
 --                       y readers/targets/toggles de targets.lua).
 -- M.resolve(user) → pd.Config | nil, err
 -- M.get()         → M.resolve(vim.g.pandoc_dispatch)
+-- M.lint(user)    → { { level = 'ok'|'warn'|'error', msg }, … } para :checkhealth
 --
 -- Contrato (cada regla tiene al menos un caso en tests/unit/test_config.lua):
 --
@@ -41,6 +42,25 @@
 --       vim.g.pandoc_dispatch no es una tabla, la ruta es 'pandoc_dispatch'.
 --   C7  Claves desconocidas (erratas): se ignoran aquí; las avisa
 --       :checkhealth (5.3).
+--
+-- lint(user): lo que :checkhealth dice de la configuración. No modifica user.
+--
+--   L1  Si resolve(user) falla: solo { level = 'error', msg = err }.
+--   L2  Clave desconocida de primer nivel → warn
+--       '<clave>: clave desconocida (válidas: cmd, open, …)'.
+--   L3  Campo desconocido en un destino o conmutador del usuario → warn
+--       'targets.<id>.<campo>: campo desconocido'. (id es válido: se ignora.)
+--   L4  Dos destinos con la misma tecla → error
+--       'targets.<id1>, targets.<id2>: la misma tecla '<k>'' (ids en orden).
+--   L5  Igual con dos conmutadores ('toggles.<id1>, toggles.<id2>: …').
+--   L6  Destino con una tecla reservada del menú (q - . ?) → error
+--       'targets.<id>: la tecla '<k>' está reservada en el menú'.
+--   L7  Conmutador con la tecla q → error, el mismo mensaje con toggles.
+--       ('-', '.' y '?' no significan nada en la pantalla de conmutadores, y
+--       destinos y conmutadores pueden compartir tecla: pantallas distintas.)
+--   L8  Sin nada de lo anterior → { { level = 'ok', msg = 'configuración válida' } }.
+--   Las entradas salen ordenadas por msg (empieza por la ruta): el orden de
+--   pairs no debe llegar a :checkhealth.
 
 local M = {}
 
@@ -214,6 +234,85 @@ function M.resolve(user)
     return nil, err
   end
   return cfg
+end
+
+-- Teclas que el menú ya usa en cada pantalla, antes de mirar el catálogo
+-- (fsm.step): en root, q - . ? (y <Esc>, <BS>, que no caben en un carácter);
+-- en toggles solo q. Los modos f o b solo existen dentro del grupo.
+local RESERVED = {
+  targets = { q = true, ['-'] = true, ['.'] = true, ['?'] = true },
+  toggles = { q = true },
+}
+
+local SCHEMAS = { targets = TARGET, toggles = TOGGLE }
+
+-- Claves válidas de primer nivel, ordenadas para el mensaje de L2.
+local KNOWN = { readers = true, targets = true, toggles = true }
+for key in pairs(SCALARS) do
+  KNOWN[key] = true
+end
+local KNOWN_LIST = vim.tbl_keys(KNOWN)
+table.sort(KNOWN_LIST)
+
+---@param user table|nil
+---@return { level: string, msg: string }[]
+function M.lint(user)
+  local cfg, err = M.resolve(user)
+  if not cfg then
+    return { { level = 'error', msg = err } } -- L1: sin cfg no hay más que mirar
+  end
+  user = user or {}
+
+  local out = {}
+  local function add(level, fmt, ...)
+    out[#out + 1] = { level = level, msg = fmt:format(...) }
+  end
+
+  -- L2: lo que ESCRIBIÓ el usuario.
+  for key in pairs(user) do
+    if not KNOWN[key] then
+      add('warn', '%s: clave desconocida (válidas: %s)', key, table.concat(KNOWN_LIST, ', '))
+    end
+  end
+
+  for name, schema in pairs(SCHEMAS) do
+    -- L3: también lo del usuario; un campo raro del catálogo no es culpa suya.
+    for id, entry in pairs(user[name] or {}) do
+      if type(entry) == 'table' then
+        for field in pairs(entry) do
+          if not schema[field] and field ~= 'id' then
+            add('warn', '%s.%s.%s: campo desconocido', name, id, field)
+          end
+        end
+      end
+    end
+
+    -- L4–L7: el RESULTADO. Una colisión puede ser entre un destino del
+    -- usuario y uno por defecto.
+    local by_key = {}
+    for _, item in ipairs(cfg[name]) do
+      by_key[item.key] = by_key[item.key] or {}
+      table.insert(by_key[item.key], name .. '.' .. item.id)
+      if RESERVED[name][item.key] then
+        add('error', "%s.%s: la tecla '%s' está reservada en el menú", name, item.id, item.key)
+      end
+    end
+    for key, paths in pairs(by_key) do
+      if #paths > 1 then
+        table.sort(paths)
+        add('error', "%s: la misma tecla '%s'", table.concat(paths, ', '), key)
+      end
+    end
+  end
+
+  if #out == 0 then
+    return { { level = 'ok', msg = 'configuración válida' } } -- L8
+  end
+  -- Los pairs de arriba no tienen orden: :checkhealth sí debe tenerlo.
+  table.sort(out, function(a, b)
+    return a.msg < b.msg
+  end)
+  return out
 end
 
 -- Se llama en cada acción: cambiar vim.g vale ya, sin reiniciar. vim.g

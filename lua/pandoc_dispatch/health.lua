@@ -1,8 +1,26 @@
--- health.lua — :checkhealth pandoc_dispatch. Contrato (H1–H4) en
+-- health.lua — :checkhealth pandoc_dispatch. Contrato (H1–H5) en
 -- tests/unit/test_health.lua. La lógica de la configuración está en
 -- config.lint: aquí solo se pinta.
 
 local M = {}
+
+-- H5: ¿tiene este pandoc los writers de los destinos?
+---@param cfg pd.Config
+local function check_writers(cfg)
+  local set, err = require('pandoc_dispatch').output_formats(cfg.cmd)
+  if not set then
+    vim.health.warn('no se pudo obtener la lista de formatos: ' .. err)
+    return
+  end
+  local unknown = require('pandoc_dispatch.formats').unknown(cfg.targets, set)
+  for _, target in ipairs(unknown) do
+    vim.health.warn(("destino %s: tu pandoc no tiene el writer '%s'"):format(target.id, target.writer),
+      { 'Mira los que tiene con: pandoc --list-output-formats' })
+  end
+  if #unknown == 0 then
+    vim.health.ok(('%d destinos, todos con writer conocido'):format(#cfg.targets))
+  end
+end
 
 ---@param cfg pd.Config
 local function check_pandoc(cfg)
@@ -18,6 +36,7 @@ local function check_pandoc(cfg)
   local res = vim.system({ cfg.cmd, '--version' }, { text = true }):wait(5000)
   local version = vim.split(res.stdout or '', '\n')[1] or ''
   vim.health.ok(('%s (%s)'):format(vim.fn.exepath(cfg.cmd), version))
+  check_writers(cfg)
 end
 
 ---@param cfg pd.Config

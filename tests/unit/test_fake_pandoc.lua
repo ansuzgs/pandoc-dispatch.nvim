@@ -9,10 +9,16 @@
 --   FAKE_PANDOC_CODE    código de salida (por defecto 0)
 --   FAKE_PANDOC_SLEEP   segundos que duerme antes de salir (con exec)
 --   FAKE_PANDOC_ARGV    fichero donde escribe el cwd y un argumento por línea
+--   FAKE_PANDOC_FORMATS fixture para --list-output-formats (por defecto
+--                       stdout/list_output_formats.txt, la salida real)
+--   FAKE_PANDOC_COUNT   fichero al que añade una línea por cada
+--                       --list-output-formats (para probar la caché)
 --
 -- Si sale con 0 y recibe --output=X, crea X (relativo a su cwd).
 -- Con --version como primer argumento imprime 'pandoc 0.0-falso' y sale con 0
 -- (lo usa :checkhealth).
+-- Con --list-output-formats: cuenta, imprime el fixture de formatos y sale
+-- con 0; con FAKE_PANDOC_CODE distinto de 0, sale con él sin stdout.
 --
 -- Estos tests NO son puros: lanzan procesos con vim.system.
 
@@ -160,6 +166,17 @@ suite.test_13_copia_el_log = function(t)
   local got = f and f:read('*a')
   if f then f:close() end
   t.eq(got, t.fixture('log/html_avisos_0.json'), 'el log debe ser el fixture byte a byte')
+end
+
+-- 7.2: la lista de formatos de salida.
+suite.test_14_lista_de_formatos = function(t)
+  local dir = tmpdir()
+  local count = dir .. '/n.txt'
+  local r = run(t, { '--list-output-formats' }, { FAKE_PANDOC_COUNT = count })
+  local bad = run(t, { '--list-output-formats' }, { FAKE_PANDOC_COUNT = count, FAKE_PANDOC_CODE = '3' })
+  t.eq({ r.code, r.stdout }, { 0, t.fixture('stdout/list_output_formats.txt') })
+  t.eq({ bad.code, bad.stdout }, { 3, '' })
+  t.eq(#read_lines(count), 2, 'una línea por llamada')
 end
 
 return suite

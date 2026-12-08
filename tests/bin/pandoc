@@ -13,6 +13,22 @@ if [ "${1:-}" = "--version" ]; then
   exit 0
 fi
 
+# 0b. --list-output-formats (7.2): cuenta la llamada, imprime el fixture de
+#     formatos y sale con FAKE_PANDOC_CODE. Con código distinto de 0, sin
+#     stdout y con un mensaje en stderr.
+if [ "${1:-}" = "--list-output-formats" ]; then
+  if [ -n "${FAKE_PANDOC_COUNT:-}" ]; then
+    echo x >> "$FAKE_PANDOC_COUNT"
+  fi
+  code="${FAKE_PANDOC_CODE:-0}"
+  if [ "$code" -ne 0 ]; then
+    echo "pandoc falso: fallo $code" >&2
+    exit "$code"
+  fi
+  cat "$fix/${FAKE_PANDOC_FORMATS:-stdout/list_output_formats.txt}"
+  exit 0
+fi
+
 # 1. Volcar cwd y argumentos, uno por línea.
 if [ -n "${FAKE_PANDOC_ARGV:-}" ]; then
   printf '%s\n' "$PWD" "$@" > "$FAKE_PANDOC_ARGV"

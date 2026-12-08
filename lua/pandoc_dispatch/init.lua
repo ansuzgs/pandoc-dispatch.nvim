@@ -27,6 +27,33 @@ end
 local last = {}
 M._last = last -- la MISMA tabla, para los tests
 
+-- 7.2 (W3): cmd → formatos de salida de ese pandoc. Una vez por sesión y por
+-- cmd; los fallos no se guardan. La MISMA tabla en M._formats, para los tests.
+local formats_cache = {}
+M._formats = formats_cache
+
+--- Los formatos de salida que tiene cmd ('<cmd> --list-output-formats').
+---@param cmd string
+---@return table<string, true>|nil set
+---@return string|nil err
+function M.output_formats(cmd)
+  if formats_cache[cmd] then
+    return formats_cache[cmd]
+  end
+  if vim.fn.executable(cmd) ~= 1 then
+    return nil, cmd .. ' no es ejecutable'
+  end
+  -- Síncrono: lo piden :checkhealth y el menú (7.3), que necesitan la
+  -- respuesta para seguir. Pandoc tarda milisegundos; 5 s es un tope.
+  local res = vim.system({ cmd, '--list-output-formats' }, { text = true }):wait(5000)
+  if res.code ~= 0 then
+    local why = res.code == 124 and 'no respondió en 5 s' or ('salió con código %d'):format(res.code)
+    return nil, ('%s --list-output-formats %s'):format(cmd, why)
+  end
+  formats_cache[cmd] = require('pandoc_dispatch.formats').parse(res.stdout)
+  return formats_cache[cmd]
+end
+
 -- 7.1 (F1): lo que el defaults file del destino ya trae, buscado desde dir.
 -- {} si el destino no lleva defaults o el fichero no está (F2: ya lo dirá
 -- pandoc). El primer candidato que se puede leer manda, como en pandoc.

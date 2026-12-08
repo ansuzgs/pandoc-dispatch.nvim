@@ -156,6 +156,15 @@
 --       igual, y su error (D14) dice qué falta.
 --   F3  El menú pinta en gris (Inapt) el conmutador que trae el perfil del
 --       destino elegido, buscado desde la carpeta del buffer actual.
+--
+-- Paso 7.2: los formatos del pandoc instalado.
+--
+--   W3  M.output_formats(cmd) → set | nil, err. Lanza
+--       '<cmd> --list-output-formats' (síncrono, 5 s como mucho) la primera
+--       vez por cada cmd y guarda el conjunto (formats.parse) en
+--       M._formats[cmd] (la MISMA tabla siempre, para los tests). Si falla
+--       (no ejecutable, código ≠ 0, tiempo agotado) → nil y un mensaje que
+--       dice qué pasó, y no se guarda: la siguiente llamada lo reintenta.
 
 local pd = require('pandoc_dispatch')
 
@@ -2080,6 +2089,76 @@ suite.test_71_06_menu_pinta_en_gris_lo_que_trae_el_perfil = function(t)
   cleanup(buf, dir)
 
   t.eq(inapt, { '   c  [ ] Citas (citeproc)' })
+end
+
+-- 7.2 ------------------------------------------------------------------------------
+
+local function clear_formats()
+  for k in pairs(pd._formats or {}) do
+    pd._formats[k] = nil
+  end
+end
+
+-- Llama a output_formats(cmd) n veces con env del falso; devuelve los
+-- resultados de la última y cuántas veces se lanzó el falso.
+local function formats_calls(t, cmd, n, env)
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, 'p')
+  local count = dir .. '/n.txt'
+  local set, err
+  with_fake(t, vim.tbl_extend('force', { FAKE_PANDOC_COUNT = count }, env or {}), function()
+    for _ = 1, n do
+      set, err = pd.output_formats(cmd)
+    end
+  end)
+  local launched = vim.fn.filereadable(count) == 1 and #vim.fn.readfile(count) or 0
+  vim.fn.delete(dir, 'rf')
+  return set, err, launched
+end
+
+-- W3 ---------------------------------------------------------------------------
+suite.test_72_01_lista_y_cache = function(t)
+  clear_formats()
+  local fake = t.root .. '/tests/bin/pandoc'
+  local set, err, launched = formats_calls(t, fake, 3)
+  t.eq(err, nil)
+  t.eq({ set and set.html, set and set.latex, set and set.noexiste }, { true, true, nil })
+  t.eq(launched, 1, 'tres llamadas, un solo pandoc')
+  t.ok(type(pd._formats) == 'table' and pd._formats[fake] ~= nil, 'guardado en M._formats[cmd]')
+  clear_formats()
+end
+
+suite.test_72_02_cache_por_cmd = function(t)
+  clear_formats()
+  local fake = t.root .. '/tests/bin/pandoc'
+  -- El mismo script con otra ruta: para la caché es otro cmd.
+  local other = t.root .. '/tests/bin/../bin/pandoc'
+  formats_calls(t, fake, 1)
+  local _, _, launched = formats_calls(t, other, 2)
+  t.eq(launched, 1, 'otro cmd lanza su propio pandoc, una vez')
+  clear_formats()
+end
+
+suite.test_72_03_fallo_no_se_guarda = function(t)
+  clear_formats()
+  local fake = t.root .. '/tests/bin/pandoc'
+  local set, err, launched = formats_calls(t, fake, 2, { FAKE_PANDOC_CODE = '3' })
+  t.eq(set, nil)
+  -- Sin la ruta del cmd: podría contener un 3 y el test pasaría por casualidad.
+  local msg = type(err) == 'string' and err:gsub(vim.pesc(fake), '') or ''
+  t.ok(msg:find('3', 1, true), 'el error dice el código: ' .. tostring(err))
+  t.eq(launched, 2, 'un fallo no se guarda: se reintenta')
+  local ok_set = formats_calls(t, fake, 1)
+  t.ok(ok_set and ok_set.html, 'cuando pandoc vuelve a funcionar, hay lista')
+  clear_formats()
+end
+
+suite.test_72_04_no_ejecutable = function(t)
+  clear_formats()
+  local set, err = pd.output_formats('/no/existe/pandoc')
+  t.eq(set, nil)
+  t.ok(type(err) == 'string' and err:find('/no/existe/pandoc', 1, true), tostring(err))
+  clear_formats()
 end
 
 return suite

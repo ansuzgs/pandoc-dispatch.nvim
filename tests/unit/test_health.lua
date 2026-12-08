@@ -8,6 +8,12 @@
 --       config.lint(vim.g.pandoc_dispatch), con su nivel.
 --   H4  Con una configuración inválida, H1 y H2 usan los valores por defecto y
 --       H3 muestra el error: el health nunca se rompe.
+--   H5  (7.2) En la sección 'pandoc', tras H1 si cmd es ejecutable, con
+--       init.output_formats(cmd): un warn por destino de formats.unknown,
+--       "destino <id>: tu pandoc no tiene el writer '<writer>'", con el
+--       consejo 'pandoc --list-output-formats'; si no hay ninguno, un ok
+--       "<N> destinos, todos con writer conocido"; si la lista falla, un warn
+--       que empieza por 'no se pudo obtener la lista de formatos'.
 --
 -- vim.health.* se sustituye por funciones que registran lo que se pinta.
 
@@ -110,6 +116,61 @@ suite.test_05_configuracion_invalida_no_rompe = function(t)
   t.ok(#in_section(out, 'pandoc') > 0, 'la sección pandoc debe seguir (con los valores por defecto)')
   t.ok(#in_section(out, 'Motor de PDF') > 0, 'la sección del motor debe seguir')
   t.ok(find(out, 'Configuración', 'error', 'timeout'), 'y el error en Configuración: ' .. vim.inspect(out))
+end
+
+-- H5 ---------------------------------------------------------------------------
+
+local pd = require('pandoc_dispatch')
+
+local function clear_formats()
+  for k in pairs(pd._formats or {}) do
+    pd._formats[k] = nil
+  end
+end
+
+local function check_clean(user)
+  clear_formats()
+  local ok, out = pcall(check, user)
+  clear_formats()
+  if not ok then
+    error(out, 0)
+  end
+  return out
+end
+
+suite.test_h5_01_todos_conocidos = function(t)
+  local out = check_clean({ cmd = fake(t) })
+  local n = #require('pandoc_dispatch.config').defaults.targets
+  t.ok(find(out, 'pandoc', 'ok', n .. ' destinos, todos con writer conocido'), vim.inspect(in_section(out, 'pandoc')))
+end
+
+suite.test_h5_02_writer_desconocido = function(t)
+  local out = check_clean({ cmd = fake(t), targets = {
+    raro = { key = 'r', label = 'Raro', writer = 'noexiste+smart', ext = 'raro', binary = false,
+      implicit_standalone = false },
+  } })
+  t.ok(find(out, 'pandoc', 'warn', "destino raro: tu pandoc no tiene el writer 'noexiste+smart'"),
+    vim.inspect(in_section(out, 'pandoc')))
+  t.eq(#vim.tbl_filter(function(e) return e.level == 'warn' end, in_section(out, 'pandoc')), 1,
+    'solo el destino raro')
+  t.ok(not find(out, 'pandoc', 'ok', 'todos con writer conocido'), 'con un desconocido no hay ok')
+end
+
+suite.test_h5_03_lista_que_falla = function(t)
+  local saved = vim.env.FAKE_PANDOC_CODE
+  vim.env.FAKE_PANDOC_CODE = '3' -- --version sale con 0 igualmente
+  local ok, out = pcall(check_clean, { cmd = fake(t) })
+  vim.env.FAKE_PANDOC_CODE = saved
+  if not ok then
+    error(out, 0)
+  end
+  t.ok(find(out, 'pandoc', 'ok', '0.0-falso'), 'H1 sigue igual')
+  t.ok(find(out, 'pandoc', 'warn', 'no se pudo obtener la lista de formatos'), vim.inspect(in_section(out, 'pandoc')))
+end
+
+suite.test_h5_04_sin_pandoc_no_se_pide_la_lista = function(t)
+  local out = check_clean({ cmd = '/no/existe/pandoc' })
+  t.eq(#in_section(out, 'pandoc'), 1, 'solo el error de H1: ' .. vim.inspect(in_section(out, 'pandoc')))
 end
 
 return suite

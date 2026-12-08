@@ -1,19 +1,19 @@
--- dev/init.lua — entorno de desarrollo aislado de pandoc-dispatch.nvim
+-- dev/init.lua — isolated development environment of pandoc-dispatch.nvim
 --
--- Uso:  make dev            (o: nvim --clean -u dev/init.lua dev/ejemplo.md)
+-- Usage:  make dev          (or: nvim --clean -u dev/init.lua dev/ejemplo.md)
 --
--- --clean ignora tu ~/.config/nvim y tus plugins: aquí solo existe este
--- repo y el runtime de Neovim. Si algo funciona aquí, no depende de nada más.
--- Recarga tras cada cambio con <leader>r (:restart reutiliza los mismos argumentos).
+-- --clean ignores your ~/.config/nvim and your plugins: only this repo and
+-- Neovim's runtime exist here. If something works here, it depends on nothing else.
+-- Reload after each change with <leader>r (:restart reuses the same arguments).
 
--- Raíz del repo: el directorio padre de dev/, sea cual sea el cwd.
+-- Repo root: the parent directory of dev/, whatever the cwd.
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.normalize(debug.getinfo(1, 'S').source:sub(2))))
 
--- El plugin en desarrollo, delante de todo en el runtimepath.
--- Neovim carga plugin/*.lua de cada entrada del rtp después de este fichero.
+-- The plugin under development, first in the runtimepath.
+-- Neovim loads plugin/*.lua of each rtp entry after this file.
 vim.opt.runtimepath:prepend(root)
 
--- Lo mínimo para trabajar cómodo, parecido a tu config diaria.
+-- The bare minimum to work comfortably.
 vim.g.mapleader = ' '
 vim.g.maplocalleader = ' '
 vim.opt.number = true
@@ -22,22 +22,21 @@ vim.opt.swapfile = false
 vim.opt.splitright = true
 vim.opt.splitbelow = true
 
--- Configuración del plugin para probar. Descomenta cuando exista (fase 5).
+-- Plugin configuration to try things out (see :help pandoc-dispatch-config).
 -- vim.g.pandoc_dispatch = {
 --   pdf_engine = 'xelatex',
---   timeout_ms = 120000,
+--   timeout = 120000,
 -- }
 
--- Mapeos de prueba hacia los <Plug> del plugin. Mientras el plugin no los
--- defina, pulsarlos no hace nada (no da error).
-vim.keymap.set('n', '<leader>x', '<Plug>(PandocDispatch)', { desc = 'pandoc-dispatch: menú' })
-vim.keymap.set('n', '<leader>X', '<Plug>(PandocDispatchRepeat)', { desc = 'pandoc-dispatch: repetir' })
+-- Test mappings to the plugin's <Plug> mappings.
+vim.keymap.set('n', '<leader>x', '<Plug>(PandocDispatch)', { desc = 'pandoc-dispatch: menu' })
+vim.keymap.set('n', '<leader>X', '<Plug>(PandocDispatchRepeat)', { desc = 'pandoc-dispatch: repeat' })
 
--- Utilidades de desarrollo, solo en este entorno.
-vim.keymap.set('n', '<leader>r', '<cmd>restart<cr>', { desc = 'dev: reiniciar Neovim y recargar el plugin' })
-vim.keymap.set('n', '<leader>m', '<cmd>messages<cr>', { desc = 'dev: ver mensajes' })
-vim.keymap.set('n', '<leader>h', '<cmd>checkhealth pandoc_dispatch<cr>', { desc = 'dev: checkhealth del plugin' })
-vim.keymap.set('n', '<leader>q', '<cmd>copen<cr>', { desc = 'dev: abrir quickfix' })
+-- Development helpers, only in this environment.
+vim.keymap.set('n', '<leader>r', '<cmd>restart<cr>', { desc = 'dev: restart Neovim and reload the plugin' })
+vim.keymap.set('n', '<leader>m', '<cmd>messages<cr>', { desc = 'dev: show messages' })
+vim.keymap.set('n', '<leader>h', '<cmd>checkhealth pandoc_dispatch<cr>', { desc = 'dev: plugin checkhealth' })
+vim.keymap.set('n', '<leader>q', '<cmd>copen<cr>', { desc = 'dev: open quickfix' })
 
--- Recordatorio visible de que estás en el entorno de desarrollo.
+-- Visible reminder that this is the development environment.
 vim.opt.statusline = '%f %m%= [pandoc-dispatch dev] %l:%c '

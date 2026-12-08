@@ -1,31 +1,31 @@
--- defaults.lua — lo que el plugin necesita saber de los defaults files de
--- pandoc (-d). Módulo PURO: sin vim, io, os ni require. Quien lee el disco
--- es init.lua; aquí solo hay rutas y texto.
+-- defaults.lua — what the plugin needs to know about pandoc defaults files
+-- (-d). PURE module: no vim, io, os or require. Reading the disk is the job
+-- of init.lua; here there are only paths and text.
 --
--- El plugin solo LEE los defaults files: los escribes tú. Solo le interesa
--- una cosa: si el perfil ya activa citeproc. Con pandoc 3.7, citeproc dos
--- veces (perfil + --citeproc) duplica la bibliografía; los demás conmutadores
--- son booleanos y repetirlos no cambia nada.
+-- The plugin only READS defaults files: you write them. It cares about one
+-- thing only: whether the profile already enables citeproc. With pandoc 3.7,
+-- citeproc twice (profile + --citeproc) duplicates the bibliography; the
+-- other toggles are booleans and repeating them changes nothing.
 --
--- candidates(name, cwd, env) → string[]   rutas donde buscarlo, en orden
--- provides_citeproc(text)    → boolean    ¿el YAML activa citeproc?
+-- candidates(name, cwd, env) → string[]   paths to look in, in order
+-- provides_citeproc(text)    → boolean    does the YAML enable citeproc?
 --
--- Contrato (cada regla tiene al menos un caso en tests/unit/test_defaults.lua):
+-- Contract (every rule has at least one case in tests/unit/test_defaults.lua):
 --
---   V1  Sin extensión en el nombre, se añade '.yaml' (como pandoc).
---   V2  Nombre absoluto → solo esa ruta.
---   V3  Si no: <cwd>/<nombre>, luego <datos>/defaults/<nombre> con
---       <datos> = env.XDG_DATA_HOME/pandoc o, sin él,
---       env.HOME/.local/share/pandoc; y al final el directorio antiguo
---       env.HOME/.pandoc/defaults/<nombre>.
---   V4  provides_citeproc: true si hay, sin sangría y fuera de un comentario,
---       'citeproc: true', o si la clave 'filters' de primer nivel incluye
---       citeproc: en flujo ('filters: [a, citeproc]') o en bloque
---       ('- citeproc' o '- type: citeproc' en las líneas siguientes).
---       Una lectura línea a línea, no un parser de YAML: anclas, comillas
---       raras o claves anidadas con ese nombre no cuentan.
+--   V1  A name without extension gets '.yaml' (as pandoc does).
+--   V2  Absolute name → only that path.
+--   V3  Otherwise: <cwd>/<name>, then <data>/defaults/<name> with
+--       <data> = env.XDG_DATA_HOME/pandoc or, without it,
+--       env.HOME/.local/share/pandoc; and last the legacy directory
+--       env.HOME/.pandoc/defaults/<name>.
+--   V4  provides_citeproc: true if there is, unindented and outside a
+--       comment, 'citeproc: true', or if the top-level 'filters' key
+--       includes citeproc: in flow style ('filters: [a, citeproc]') or in
+--       block style ('- citeproc' or '- type: citeproc' on the next lines).
+--       A line-by-line reading, not a YAML parser: anchors, unusual quoting
+--       or nested keys with that name do not count.
 --
--- Ninguna función modifica sus argumentos.
+-- No function modifies its arguments.
 
 local M = {}
 
@@ -34,7 +34,7 @@ local M = {}
 ---@param env { XDG_DATA_HOME?: string, HOME?: string }
 ---@return string[]
 function M.candidates(name, cwd, env)
-  -- V1: como pandoc, sin extensión se busca <nombre>.yaml.
+  -- V1: like pandoc, a name without extension means <name>.yaml.
   if not name:match('%.ya?ml$') then
     name = name .. '.yaml'
   end
@@ -42,23 +42,23 @@ function M.candidates(name, cwd, env)
   if name:sub(1, 1) == '/' then
     return { name }
   end
-  -- V3: el directorio de datos de pandoc (lo que dice 'pandoc --version').
+  -- V3: pandoc's data directory (what 'pandoc --version' reports).
   local home = env.HOME or ''
   local data = env.XDG_DATA_HOME and (env.XDG_DATA_HOME .. '/pandoc')
     or (home .. '/.local/share/pandoc')
   return {
     cwd .. '/' .. name,
     data .. '/defaults/' .. name,
-    home .. '/.pandoc/defaults/' .. name, -- el directorio antiguo
+    home .. '/.pandoc/defaults/' .. name, -- the legacy directory
   }
 end
 
 ---@param text string
 ---@return boolean
 function M.provides_citeproc(text)
-  local in_filters = false -- ¿estamos dentro de la lista en bloque de filters?
+  local in_filters = false -- inside the block list of filters?
   for line in (text .. '\n'):gmatch('(.-)\n') do
-    -- Fuera el CR (CRLF) y los comentarios '# …' (un '#' tras un espacio).
+    -- Drop the CR (CRLF) and '# …' comments (a '#' after a space).
     line = line:gsub('\r$', ''):gsub('^#.*', ''):gsub('%s+#.*$', '')
 
     if line:match('^citeproc:%s*true%s*$') then
@@ -76,13 +76,13 @@ function M.provides_citeproc(text)
     elseif line:match('^filters:%s*$') then
       in_filters = true
     elseif in_filters then
-      -- Los elementos pueden ir con o sin sangría: se miran ANTES de decidir
-      -- que una línea sin sangría cierra la clave.
+      -- Items may be indented or not: look at them BEFORE deciding that an
+      -- unindented line closes the key.
       local item = line:match('^%s*%-%s*(.-)%s*$')
       if item == 'citeproc' or (item and item:match('^type:%s*citeproc$')) then
         return true
       elseif not item and line:match('^%S') then
-        in_filters = false -- otra clave de primer nivel
+        in_filters = false -- another top-level key
       end
     end
   end

@@ -1,41 +1,41 @@
--- argv.lua — construye la línea de comandos de pandoc. Módulo PURO.
+-- argv.lua — builds the pandoc command line. PURE module.
 --
--- Sin vim, io, os ni require: lo carga el runner en un entorno aislado.
--- Los catálogos (destinos y conmutadores) llegan como argumentos.
+-- No vim, io, os or require: the test runner loads it in an isolated
+-- environment. The catalogs (targets and toggles) come in as arguments.
 --
--- Contrato de build(req, targets, toggles) → pd.Command | nil, err
--- (cada regla tiene al menos un caso en tests/unit/test_argv.lua):
+-- Contract of build(req, targets, toggles) → pd.Command | nil, err
+-- (every rule has at least one case in tests/unit/test_argv.lua):
 --
---   R1  req.path debe ser absoluta; si no, error.
---   R2  cwd = directorio de path; la entrada se pasa por nombre relativo.
---   R3  target_id desconocido → error que incluye el id.
---   R4  --from=<readers[filetype]>; filetype desconocido → sin --from.
---   R5  siempre --to=<writer>.
---   R6  conmutadores en el ORDEN DEL CATÁLOGO; un flag entra si está activo
---       y aplica al writer. Id del estado que no existe → error.
---   R7  --standalone una sola vez, antes que el resto de flags, si está activo
---       o lo pide un conmutador activo (needs_standalone), salvo que el destino
---       sea implicit_standalone.
---   R8  --pdf-engine=<pdf_engine> solo si el writer es pdf.
---   R9  modo file: --output=<base>.<ext> y output = ruta absoluta; si la
---       salida coincide con la entrada → error. Modo buffer: sin --output,
---       output = nil; destino binary → error.
---   R10 el argv acaba en '--', <entrada>.
---   R11 mode distinto de 'file' o 'buffer' → error; path sin nombre de
---       fichero (acaba en '/') → error; writer pdf sin pdf_engine → error.
---   R12 req.log (ruta) → --log=<ruta> justo antes de '--'. Sin log, nada.
---   R13 Destino con standalone = true → --standalone siempre (en el sitio y
---       una sola vez, como en R7): un .tex sin preámbulo no compila.
---   R14 Destino con defaults = 'X' → --defaults=X justo después de 'pandoc':
---       lo que venga detrás (los conmutadores) amplía o sustituye al perfil.
---   R15 req.provides (ids de conmutadores que el perfil ya trae, p. ej.
---       { citeproc = true }): esos conmutadores no emiten su flag aunque
---       estén activos. Sin provides, nada cambia.
+--   R1  req.path must be absolute; otherwise, error.
+--   R2  cwd = directory of path; the input is passed by its relative name.
+--   R3  Unknown target_id → error that includes the id.
+--   R4  --from=<readers[filetype]>; unknown filetype → no --from.
+--   R5  Always --to=<writer>.
+--   R6  Toggles in CATALOG ORDER; a flag goes in if it is on and applies to
+--       the writer. A state id that does not exist → error.
+--   R7  --standalone once, before the other flags, if it is on or an active
+--       toggle needs it (needs_standalone), unless the target is
+--       implicit_standalone.
+--   R8  --pdf-engine=<pdf_engine> only if the writer is pdf.
+--   R9  File mode: --output=<base>.<ext> and output = absolute path; if the
+--       output is the input → error. Buffer mode: no --output,
+--       output = nil; binary target → error.
+--   R10 argv ends with '--', <input>.
+--   R11 mode other than 'file' or 'buffer' → error; path without a file
+--       name (ends in '/') → error; pdf writer without pdf_engine → error.
+--   R12 req.log (a path) → --log=<path> right before '--'. No log, nothing.
+--   R13 Target with standalone = true → always --standalone (in its place
+--       and once, as in R7): a .tex without preamble does not compile.
+--   R14 Target with defaults = 'X' → --defaults=X right after 'pandoc':
+--       whatever comes after (the toggles) adds to or overrides the profile.
+--   R15 req.provides (ids of toggles the profile already enables, e.g.
+--       { citeproc = true }): those toggles emit no flag even when on.
+--       Without provides, nothing changes.
 --
--- Orden canónico:
---   pandoc [--defaults=…] --from=… --to=… [--standalone] [flags] [--pdf-engine=…] [--output=…] [--log=…] -- entrada
+-- Canonical order:
+--   pandoc [--defaults=…] --from=… --to=… [--standalone] [flags] [--pdf-engine=…] [--output=…] [--log=…] -- input
 --
--- build no modifica ninguno de sus argumentos.
+-- build modifies none of its arguments.
 
 local M = {}
 
@@ -67,8 +67,8 @@ local function find_by_id(list, id)
   return nil
 end
 
--- ¿Aplica este conmutador a este writer? Pública: render.lua la recibe
--- inyectada para pintar en gris lo que build no emitiría (R6).
+-- Does this toggle apply to this writer? Public: render.lua gets it injected
+-- to grey out what build would not emit (R6).
 ---@param toggle pd.Toggle
 ---@param writer string
 ---@return boolean
@@ -129,8 +129,8 @@ function M.build(req, targets, toggles)
     end
   end
 
-  -- Un conmutador cuenta si está activo en el estado y aplica al writer.
-  -- R15: lo que ya trae el defaults file no se repite.
+  -- A toggle counts if it is on in the state and applies to the writer.
+  -- R15: what the defaults file already enables is not repeated.
   local provides = req.provides or {}
   local function is_on(toggle)
     return req.toggles[toggle.id] and not provides[toggle.id] and applies(toggle, target.writer)
@@ -144,7 +144,7 @@ function M.build(req, targets, toggles)
   end
 
   local cmd = { 'pandoc' }
-  -- R14: lo primero, para que todo lo que sigue lo amplíe o lo sustituya.
+  -- R14: first, so that everything after it adds to it or overrides it.
   if target.defaults then
     table.insert(cmd, '--defaults=' .. target.defaults)
   end

@@ -1,16 +1,16 @@
--- Catalogo por defecto de conmutadores y destinos
--- Solo datos: sin funciones, sin vim, sin require. Lo carga el runner en un
--- entorno aislado, asi que cualquier global aqui rompe los tests.
+-- targets.lua — the default catalog of toggles and targets.
+-- Data only: no functions, no vim, no require. The test runner loads it in
+-- an isolated environment, so any global here breaks the tests.
 local M = {}
 
--- El orden del array es el orden del menu y el orden de los flags en el argv
+-- The order of the array is the order of the menu and of the flags in argv
 ---@type pd.Toggle[]
 M.toggles = {
   { id = 'standalone', key = 's', label = 'Documento completo', flag = '--standalone' },
   { id = 'toc', key = 't', label = 'Tabla de contenidos', flag = '--toc', needs_standalone = true },
   {
     id = 'number_sections', key = 'n', label = 'Numerar secciones', flag = '--number-sections',
-    applies_to = { 'html', 'pdf', 'docx' }, -- writers, no ids de destino: gfm queda fuera
+    applies_to = { 'html', 'pdf', 'docx' }, -- writers, not target ids: gfm is left out
   },
   { id = 'citeproc', key = 'c', label = 'Citas (citeproc)', flag = '--citeproc' },
 }
@@ -33,29 +33,30 @@ M.targets = {
     binary = true, implicit_standalone = true,
   },
   {
-    -- ext 'gfm.md' y no 'md': con 'md', exportar ejemplo.md sobrescribiría la entrada
+    -- ext 'gfm.md', not 'md': with 'md', exporting ejemplo.md would overwrite the input
     id = 'md', key = 'm', label = 'Markdown (GFM)',
     writer = 'gfm', ext = 'gfm.md',
     binary = false, implicit_standalone = false,
   },
   {
-    -- Para depurar errores de LaTeX: el .tex que pandoc compila para el PDF.
-    -- ext 'latex.tex' y no 'tex', por la misma razón que 'gfm.md'.
-    -- standalone: sin preámbulo el .tex no compila y no sirve para depurar.
+    -- To debug LaTeX errors: the .tex that pandoc compiles for the PDF.
+    -- ext 'latex.tex', not 'tex', for the same reason as 'gfm.md'.
+    -- standalone: without a preamble the .tex does not compile, so it is
+    -- useless for debugging.
     id = 'latex', key = 'l', label = 'LaTeX (.tex)',
     writer = 'latex', ext = 'latex.tex',
     binary = false, implicit_standalone = false, standalone = true,
   },
 }
 
--- filetype de Neovim -> reader de pandoc (--from). Un filetype que no esté
--- aquí exporta sin --from y pandoc lo deduce por la extensión (argv, R4).
+-- Neovim filetype -> pandoc reader (--from). A filetype that is not here
+-- exports without --from and pandoc guesses from the extension (argv, R4).
 ---@type table<string, string>
 M.readers = {
   markdown = 'markdown',
   org = 'org',
   rst = 'rst',
-  tex = 'latex', -- el filetype de Neovim es 'tex'; el reader de pandoc, 'latex'
+  tex = 'latex', -- Neovim's filetype is 'tex'; pandoc's reader, 'latex'
 }
 
 return M

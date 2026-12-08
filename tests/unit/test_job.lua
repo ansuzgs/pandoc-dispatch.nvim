@@ -1,22 +1,22 @@
--- tests/unit/test_job.lua — especificación de job.run()
+-- tests/unit/test_job.lua — specification of job.run()
 --
--- Lanza el pandoc falso (tests/bin/pandoc) y espera con vim.wait, que deja
--- correr el bucle de eventos: así se ejecutan los callbacks de vim.system y
--- los vim.schedule. Las reglas J1–J6 están en la cabecera de
+-- Runs the fake pandoc (tests/bin/pandoc) and waits with vim.wait, which lets
+-- the event loop run: that is how the vim.system callbacks and the
+-- vim.schedule calls get executed. Rules J1–J6 are in the header of
 -- lua/pandoc_dispatch/job.lua.
 --
--- job es impuro: se carga con require, no con t.load_pure.
+-- job is impure: it is loaded with require, not with t.load_pure.
 
 local job = require('pandoc_dispatch.job')
 
-local WAIT_MS = 3000 -- tope para cualquier espera: un fallo no cuelga la suite
+local WAIT_MS = 3000 -- ceiling for any wait: a failure does not hang the suite
 
 local function fake(t)
   return t.root .. '/tests/bin/pandoc'
 end
 
--- Lanza el falso con args y env. Devuelve handle, err y un registro de las
--- llamadas a on_done (cuántas, con qué res y si fue en fast event).
+-- Runs the fake with args and env. Returns handle, err and a record of the
+-- calls to on_done (how many, with which res and whether in a fast event).
 local function start(t, args, env, extra_opts)
   local cmd = { fake(t) }
   vim.list_extend(cmd, args or {})
@@ -33,7 +33,7 @@ end
 
 local function wait_done(t, rec)
   local ok = vim.wait(WAIT_MS, function() return rec.calls > 0 end, 10)
-  t.ok(ok, ('on_done no se llamó en %d ms'):format(WAIT_MS))
+  t.ok(ok, ('on_done was not called within %d ms'):format(WAIT_MS))
 end
 
 local function tmpdir()
@@ -45,19 +45,19 @@ end
 local suite = {}
 
 -- J2, J4 -----------------------------------------------------------------------
-suite.test_01_exito_llama_a_on_done_una_sola_vez = function(t)
+suite.test_01_success_calls_on_done_once = function(t)
   local handle, err, rec = start(t, { '--to=html', '--', 'x.md' })
   t.eq(err, nil, 'error inesperado')
-  t.ok(handle, 'run debe devolver el handle')
+  t.ok(handle, 'run must return the handle')
 
   wait_done(t, rec)
-  vim.wait(100) -- margen por si llegara una segunda llamada
-  t.eq(rec.calls, 1, 'on_done debe llamarse exactamente una vez')
+  vim.wait(100) -- margin in case a second call arrives
+  t.eq(rec.calls, 1, 'on_done must be called exactly once')
   t.eq({ rec.res.code, rec.res.signal }, { 0, 0 })
 end
 
 -- J4 ---------------------------------------------------------------------------
-suite.test_02_llegan_codigo_y_stderr = function(t)
+suite.test_02_code_and_stderr_arrive = function(t)
   local _, _, rec = start(t, {}, {
     FAKE_PANDOC_STDERR = 'stderr/pdf_latex_43.txt',
     FAKE_PANDOC_CODE = '43',
@@ -65,11 +65,11 @@ suite.test_02_llegan_codigo_y_stderr = function(t)
   wait_done(t, rec)
   t.eq(rec.res.code, 43)
   t.eq(rec.res.stderr, t.fixture('stderr/pdf_latex_43.txt'),
-    'el stderr debe llegar completo')
+    'stderr must arrive complete')
 end
 
 -- J1 ---------------------------------------------------------------------------
-suite.test_03_llegan_cwd_y_argv_con_espacios = function(t)
+suite.test_03_cwd_and_argv_with_spaces_arrive = function(t)
   local dir = tmpdir()
   local dump = dir .. '/argv.txt'
   local _, _, rec = start(t, { '--to=html', '--', 'mi informe.md' },
@@ -83,41 +83,41 @@ suite.test_03_llegan_cwd_y_argv_con_espacios = function(t)
 end
 
 -- J5 ---------------------------------------------------------------------------
-suite.test_04_on_done_fuera_del_fast_event = function(t)
+suite.test_04_on_done_outside_the_fast_event = function(t)
   local _, _, rec = start(t, {})
   wait_done(t, rec)
   t.eq(rec.fast, false,
-    'on_done corrió en fast event: falta vim.schedule (daría E5560 al tocar la quickfix)')
+    'on_done ran in a fast event: vim.schedule is missing (touching the quickfix would give E5560)')
 end
 
 -- J3 ---------------------------------------------------------------------------
-suite.test_05_ejecutable_inexistente_devuelve_error = function(t)
+suite.test_05_missing_executable_returns_error = function(t)
   local rec = { calls = 0 }
   local ok, handle, err = pcall(job.run, { 'pandoc-que-no-existe', '--version' }, {},
     function() rec.calls = rec.calls + 1 end)
 
-  t.ok(ok, 'run no debe lanzar error, sino devolver nil, err: ' .. tostring(handle))
-  t.eq(handle, nil, 'no debe haber handle')
+  t.ok(ok, 'run must not throw but return nil, err: ' .. tostring(handle))
+  t.eq(handle, nil, 'there must be no handle')
   t.ok(type(err) == 'string' and err:find('pandoc-que-no-existe', 1, true),
-    'el error debería nombrar el ejecutable; fue: ' .. tostring(err))
+    'the error should name the executable; it was: ' .. tostring(err))
 
   vim.wait(200)
-  t.eq(rec.calls, 0, 'on_done no debe llamarse si el proceso no arrancó')
+  t.eq(rec.calls, 0, 'on_done must not be called if the process did not start')
 end
 
 -- J1, J6 -------------------------------------------------------------------------
-suite.test_06_timeout_llega_como_124_y_senal_15 = function(t)
+suite.test_06_timeout_arrives_as_124_and_signal_15 = function(t)
   local t0 = vim.uv.hrtime()
   local _, _, rec = start(t, {}, { FAKE_PANDOC_SLEEP = '5' }, { timeout = 200 })
   wait_done(t, rec)
   local secs = (vim.uv.hrtime() - t0) / 1e9
 
   t.eq({ rec.res.code, rec.res.signal }, { 124, 15 })
-  t.ok(secs < 1, ('el timeout de 200 ms tardó %.1f s'):format(secs))
+  t.ok(secs < 1, ('the 200 ms timeout took %.1f s'):format(secs))
 end
 
 -- J2, J6 -------------------------------------------------------------------------
-suite.test_07_cancelar_con_el_handle = function(t)
+suite.test_07_cancel_with_the_handle = function(t)
   local t0 = vim.uv.hrtime()
   local handle, _, rec = start(t, {}, { FAKE_PANDOC_SLEEP = '5' })
   vim.wait(100)
@@ -126,19 +126,19 @@ suite.test_07_cancelar_con_el_handle = function(t)
   local secs = (vim.uv.hrtime() - t0) / 1e9
 
   t.eq(rec.res.signal, 15)
-  t.ok(secs < 1, ('cancelar tardó %.1f s'):format(secs))
+  t.ok(secs < 1, ('cancelling took %.1f s'):format(secs))
 end
 
 -- J2 ---------------------------------------------------------------------------
-suite.test_08_run_no_bloquea = function(t)
+suite.test_08_run_does_not_block = function(t)
   local t0 = vim.uv.hrtime()
   local handle, _, rec = start(t, {}, { FAKE_PANDOC_SLEEP = '2' })
   local ms = (vim.uv.hrtime() - t0) / 1e6
 
-  t.ok(ms < 100, ('run tardó %d ms en volver: ¿llama a :wait()?'):format(ms))
-  t.eq(rec.calls, 0, 'on_done no puede haberse llamado aún')
+  t.ok(ms < 100, ('run took %d ms to return: does it call :wait()?'):format(ms))
+  t.eq(rec.calls, 0, 'on_done cannot have been called yet')
 
-  assert(handle):kill(15) -- no dejar el proceso vivo al acabar
+  assert(handle):kill(15) -- do not leave the process alive at the end
   wait_done(t, rec)
 end
 

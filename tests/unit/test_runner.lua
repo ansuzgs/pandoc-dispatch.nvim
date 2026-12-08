@@ -1,53 +1,53 @@
--- tests/unit/test_runner.lua — tests del propio runner (meta-tests)
+-- tests/unit/test_runner.lua — tests of the runner itself (meta-tests)
 --
--- Si alguno falla, no te fíes del resto de resultados: el problema está en
--- tests/run.lua, no en el plugin.
+-- If any of these fails, do not trust the other results: the problem is in
+-- tests/run.lua, not in the plugin.
 return {
   -- t.eq --------------------------------------------------------------------
 
-  test_eq_acepta_tablas_iguales = function(t)
+  test_eq_accepts_equal_tables = function(t)
     t.eq({ 1, { a = 2 } }, { 1, { a = 2 } })
   end,
 
-  test_eq_detecta_claves_de_mas = function(t)
-    t.err(function() t.eq({ 1, 2 }, { 1, 2, 3 }) end, 'esperado')
+  test_eq_detects_extra_keys = function(t)
+    t.err(function() t.eq({ 1, 2 }, { 1, 2, 3 }) end, 'expected')
   end,
 
-  test_eq_detecta_tipos_distintos = function(t)
+  test_eq_detects_different_types = function(t)
     t.err(function() t.eq(1, '1') end)
   end,
 
-  -- t.ok y t.err ------------------------------------------------------------
+  -- t.ok and t.err -----------------------------------------------------------
 
-  test_ok_falla_con_falso = function(t)
-    t.err(function() t.ok(false, 'mensaje propio') end, 'mensaje propio')
+  test_ok_fails_with_false = function(t)
+    t.err(function() t.ok(false, 'own message') end, 'own message')
   end,
 
-  test_err_falla_si_no_hay_error = function(t)
-    t.err(function() t.err(function() end) end, 'se esperaba un error')
+  test_err_fails_without_an_error = function(t)
+    t.err(function() t.err(function() end) end, 'expected an error')
   end,
 
-  -- Cargador aislado --------------------------------------------------------
+  -- Isolated loader ----------------------------------------------------------
 
-  test_load_pure_rechaza_vim_aunque_no_se_ejecute = function(t)
-    t.err(function() t.load_pure_file('tests/fixtures/impuro.lua') end, 'no puede usar vim')
+  test_load_pure_rejects_vim_even_if_not_run = function(t)
+    t.err(function() t.load_pure_file('tests/fixtures/impure.lua') end, 'cannot use vim')
   end,
 
-  test_load_pure_rechaza_otras_globales = function(t)
-    t.err(function() t.load_pure_file('tests/fixtures/global.lua') end, 'global no permitida.*os')
+  test_load_pure_rejects_other_globals = function(t)
+    t.err(function() t.load_pure_file('tests/fixtures/global.lua') end, 'global not allowed.*os')
   end,
 
-  test_load_pure_ignora_vim_en_comentarios = function(t)
-    t.eq(t.load_pure_file('tests/fixtures/comentario.lua'), { ok = true })
+  test_load_pure_ignores_vim_in_comments = function(t)
+    t.eq(t.load_pure_file('tests/fixtures/comment.lua'), { ok = true })
   end,
 
-  test_load_pure_no_cachea = function(t)
-    local a = t.load_pure_file('tests/fixtures/comentario.lua')
-    local b = t.load_pure_file('tests/fixtures/comentario.lua')
-    t.ok(a ~= b, 'dos cargas deben devolver tablas distintas')
+  test_load_pure_does_not_cache = function(t)
+    local a = t.load_pure_file('tests/fixtures/comment.lua')
+    local b = t.load_pure_file('tests/fixtures/comment.lua')
+    t.ok(a ~= b, 'two loads must return different tables')
   end,
 
-  test_load_pure_informa_de_modulo_inexistente = function(t)
-    t.err(function() t.load_pure('pandoc_dispatch.no_existe') end, 'no existe')
+  test_load_pure_reports_a_missing_module = function(t)
+    t.err(function() t.load_pure('pandoc_dispatch.no_existe') end, 'does not exist')
   end,
 }

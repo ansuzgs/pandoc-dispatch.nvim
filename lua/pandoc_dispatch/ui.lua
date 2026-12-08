@@ -1,48 +1,48 @@
--- ui.lua — el menú flotante. Cáscara: une fsm (qué hace cada tecla) y
--- render (qué se ve) con una ventana de verdad. No sabe nada de pandoc:
--- las acciones que no son suyas (run, repeat, help) se las pasa a quien
--- abrió el menú.
+-- ui.lua — the floating menu. Shell: it joins fsm (what each key does) and
+-- render (what is shown) with a real window. It knows nothing about pandoc:
+-- the actions that are not its own (run, repeat, other) go to whoever
+-- opened the menu.
 --
 -- open(opts) → menu
 --   opts = {
 --     catalog   = { targets, toggles },        -- targets.lua
---     applies   = function(toggle, writer, target), -- para render (R8)
---     toggles   = { [id] = boolean } | nil,    -- conmutadores iniciales
---     on_action = function(action),            -- run / repeat / help
+-- for render (R8)
+-- initial toggles
+-- run / repeat / other
 --   }
 --   menu = { buf, win, state = function() → pd.MenuState, close = function() }
 --
--- Contrato (cada regla tiene al menos un caso en tests/unit/test_ui.lua):
+-- Contract (every rule has at least one case in tests/unit/test_ui.lua):
 --
---   U1  Buffer temporal (nvim_create_buf(false, true)), bufhidden = 'wipe',
+--   U1  Scratch buffer (nvim_create_buf(false, true)), bufhidden = 'wipe',
 --       modifiable = false.
---   U2  Ventana flotante: relative = 'editor', centrada, style = 'minimal',
---       border = 'rounded' (explícito: si no, manda 'winborder'), title
---       ' pandoc ' y footer ' q salir · ? ayuda '. Recibe el foco.
---   U3  Alto = número de líneas. Ancho = la línea más ancha EN PANTALLA
+--   U2  Floating window: relative = 'editor', centred, style = 'minimal',
+--       border = 'rounded' (explicit: otherwise 'winborder' decides), title
+--       ' pandoc ' and footer ' q salir · ? ayuda '. It takes the focus.
+--   U3  Height = number of lines. Width = the widest line ON SCREEN
 --       (vim.fn.strdisplaywidth) + 2.
---   U4  Pinta las líneas de render y un extmark por resaltado, en el
---       namespace 'pandoc_dispatch'. Antes de repintar borra el namespace.
---   U5  Un keymap local (nowait) por cada tecla de fsm.keys(catalog). Cada
---       tecla: fsm.step → guarda el estado → ejecuta la acción.
---   U6  Acciones. Quien decide si el menú se cierra es la FSM (screen):
+--   U4  Paints the lines of render and one extmark per highlight, in the
+--       'pandoc_dispatch' namespace. Clears the namespace before repainting.
+--   U5  One local keymap (nowait) per key of fsm.keys(catalog). Each key:
+--       fsm.step → keeps the state → runs the action.
+--   U6  Actions. Whether the menu closes is decided by the FSM (screen):
 --         warn            → vim.notify(msg, WARN)
---         screen 'closed' → CIERRA PRIMERO y después on_action(action) si es
---                           run, repeat u other (7.3), para que el buffer actual sea el
---                           documento (close no llama a on_action)
---         si no           → repinta (la ayuda es una pantalla, 7.4)
---   U7  WinLeave del menú → se cierra, sin on_action.
---   U8  close() es idempotente. Abrir con un menú abierto cierra el anterior.
---   U9  Define PandocDispatchTitle/Key/On/Inapt con default = true (enlazan a
---       Title, Special, DiagnosticOk y Comment): si el usuario ya los
---       definió, se respetan.
+--         screen 'closed' → CLOSES FIRST and then on_action(action) if it is
+--                           run, repeat or other (7.3), so that the current buffer
+--                           is the document (close does not call on_action)
+--         otherwise       → repaints (help is a screen, 7.4)
+--   U7  WinLeave of the menu → it closes, without on_action.
+--   U8  close() is idempotent. Opening with a menu open closes the old one.
+--   U9  Defines PandocDispatchTitle/Key/On/Inapt with default = true (linked
+--       to Title, Special, DiagnosticOk and Comment): if the user already
+--       defined them, they are kept.
 
 local M = {}
 
 local fsm = require('pandoc_dispatch.fsm')
 local render = require('pandoc_dispatch.render')
 
--- Siempre devuelve el mismo id para el mismo nombre: basta con pedirlo una vez.
+-- Always returns the same id for the same name: asking once is enough.
 local NS = vim.api.nvim_create_namespace('pandoc_dispatch')
 
 -- U9
@@ -53,10 +53,10 @@ local LINKS = {
   PandocDispatchInapt = 'Comment',
 }
 
--- Acciones que no son de la UI: se entregan a quien abrió el menú.
+-- Actions that are not the UI's: they go to whoever opened the menu.
 local FORWARD = { run = true, ['repeat'] = true, other = true } -- other: 7.3
 
--- El menú abierto, si hay uno (U8).
+-- The open menu, if there is one (U8).
 ---@type pd.Menu?
 local current
 
@@ -66,7 +66,7 @@ local function define_highlights()
   end
 end
 
--- U3: tamaño en celdas de pantalla, no en bytes.
+-- U3: size in screen cells, not in bytes.
 local function size(lines)
   local width = 0
   for _, line in ipairs(lines) do
@@ -109,8 +109,8 @@ function M.open(opts)
 
   local menu ---@type pd.Menu
 
-  -- U8: idempotente. Puede llegar dos veces: la tecla q cierra la ventana y
-  -- el cierre dispara WinLeave, que vuelve a llamar aquí.
+  -- U8: idempotent. It may run twice: the q key closes the window and the
+  -- close triggers WinLeave, which calls here again.
   local function close()
     if closed then
       return
@@ -118,7 +118,7 @@ function M.open(opts)
     closed = true
     vim.api.nvim_del_augroup_by_id(group)
     if vim.api.nvim_win_is_valid(win) then
-      vim.api.nvim_win_close(win, true) -- bufhidden=wipe borra el buffer
+      vim.api.nvim_win_close(win, true) -- bufhidden=wipe deletes the buffer
     end
     if current == menu then
       current = nil
@@ -163,7 +163,7 @@ function M.open(opts)
     end
 
     if state.screen == 'closed' then
-      close() -- primero cerrar: el foco vuelve al documento
+      close() -- close first: the focus goes back to the document
       if FORWARD[action.kind] then
         opts.on_action(action)
       end

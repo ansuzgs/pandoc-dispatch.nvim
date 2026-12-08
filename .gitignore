@@ -1,7 +1,7 @@
-# Estado de desarrollo aislado (make dev / make test / make check)
+# Isolated development state (make dev / make test / make check)
 .dev/
 
-# Salidas de exportar los ejemplos
+# Outputs of exporting the samples
 dev/*.html
 dev/*.pdf
 dev/*.docx
@@ -9,8 +9,8 @@ dev/*.odt
 dev/*.tex
 dev/*.json
 
-# Etiquetas de ayuda generadas con :helptags
+# Help tags generated with :helptags
 doc/tags
 
-# ctags (local, cambia constantemente)
+# ctags (local, changes all the time)
 /tags

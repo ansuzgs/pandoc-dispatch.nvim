@@ -1,15 +1,15 @@
--- tests/unit/test_argv.lua — especificación de argv.build()
+-- tests/unit/test_argv.lua — specification of argv.build()
 --
--- Cada caso es una fila de datos: petición (solo lo que cambia respecto a la
--- base) y resultado esperado, o el patrón que debe contener el error.
--- Las reglas R1–R10 están en la cabecera de lua/pandoc_dispatch/argv.lua.
+-- Each case is a row of data: request (only what changes with respect to
+-- the base) and expected result, or the pattern the error must contain.
+-- Rules R1–R15 are in the header of lua/pandoc_dispatch/argv.lua.
 --
--- Los nombres llevan número con ceros: el runner ordena alfabéticamente y sin
--- ceros test_10 iría antes que test_2.
+-- Names carry zero-padded numbers: the runner sorts alphabetically and
+-- without zeros test_10 would come before test_2.
 
 local READERS = { markdown = 'markdown', org = 'org', rst = 'rst', tex = 'latex' }
 
--- Petición base: cada caso la copia y sobrescribe lo que necesite.
+-- Base request: each case copies it and overrides what it needs.
 local BASE = {
   path = '/tmp/doc/ejemplo.md',
   filetype = 'markdown',
@@ -31,9 +31,9 @@ local function request(overrides)
   return req
 end
 
--- Catálogo de prueba para R9: un destino cuya extensión coincide con la de la
--- entrada. El catálogo real no lo permite (test_targets.lua), pero build debe
--- protegerse igualmente: el usuario podrá definir destinos en la fase 5.
+-- Test catalog for R9: a target whose extension is the same as the
+-- input's. The real catalog does not allow it (test_targets.lua), but
+-- build must protect itself anyway: users can define targets (phase 5).
 local SAME_EXT_TARGETS = {
   {
     id = 'gfm_md', key = 'g', label = 'GFM a .md',
@@ -43,7 +43,7 @@ local SAME_EXT_TARGETS = {
 }
 
 local CASES = {
-  -- Un caso por destino, sin conmutadores (R2, R4, R5, R8, R9, R10) ---------
+  -- One case per target, no toggles (R2, R4, R5, R8, R9, R10) ---------------
   {
     name = '01_html',
     req = {},
@@ -51,7 +51,7 @@ local CASES = {
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.html',
   },
   {
-    name = '02_pdf_lleva_motor',
+    name = '02_pdf_has_engine',
     req = { target_id = 'pdf' },
     cmd = { 'pandoc', '--from=markdown', '--to=pdf', '--pdf-engine=xelatex', '--output=ejemplo.pdf', '--', 'ejemplo.md' },
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.pdf',
@@ -63,140 +63,140 @@ local CASES = {
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.docx',
   },
   {
-    name = '04_md_usa_gfm_y_ext_compuesta',
+    name = '04_md_uses_gfm_and_compound_ext',
     req = { target_id = 'md' },
     cmd = { 'pandoc', '--from=markdown', '--to=gfm', '--output=ejemplo.gfm.md', '--', 'ejemplo.md' },
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.gfm.md',
   },
 
-  -- Conmutadores (R6, R7) ----------------------------------------------------
+  -- Toggles (R6, R7) ----------------------------------------------------------
   {
-    name = '05_toc_en_html_anade_standalone',
+    name = '05_toc_in_html_adds_standalone',
     req = { toggles = { toc = true } },
     cmd = { 'pandoc', '--from=markdown', '--to=html', '--standalone', '--toc', '--output=ejemplo.html', '--', 'ejemplo.md' },
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.html',
   },
   {
-    name = '06_toc_en_pdf_sin_standalone',
+    name = '06_toc_in_pdf_without_standalone',
     req = { target_id = 'pdf', toggles = { toc = true } },
     cmd = { 'pandoc', '--from=markdown', '--to=pdf', '--toc', '--pdf-engine=xelatex', '--output=ejemplo.pdf', '--', 'ejemplo.md' },
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.pdf',
   },
   {
-    name = '07_standalone_y_toc_sin_duplicar',
+    name = '07_standalone_and_toc_not_duplicated',
     req = { toggles = { standalone = true, toc = true } },
     cmd = { 'pandoc', '--from=markdown', '--to=html', '--standalone', '--toc', '--output=ejemplo.html', '--', 'ejemplo.md' },
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.html',
   },
   {
-    name = '08_number_sections_no_aplica_a_gfm',
+    name = '08_number_sections_does_not_apply_to_gfm',
     req = { target_id = 'md', toggles = { number_sections = true } },
     cmd = { 'pandoc', '--from=markdown', '--to=gfm', '--output=ejemplo.gfm.md', '--', 'ejemplo.md' },
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.gfm.md',
   },
   {
-    -- El estado se recorre en el orden del catálogo, no en el del estado.
-    name = '09_flags_en_orden_del_catalogo',
+    -- The state is walked in catalog order, not in the state's order.
+    name = '09_flags_in_catalog_order',
     req = { toggles = { citeproc = true, number_sections = true } },
     cmd = { 'pandoc', '--from=markdown', '--to=html', '--number-sections', '--citeproc', '--output=ejemplo.html', '--', 'ejemplo.md' },
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.html',
   },
 
-  -- Formato de entrada (R4) --------------------------------------------------
+  -- Input format (R4) ---------------------------------------------------------
   {
-    name = '10_org_usa_reader_org',
+    name = '10_org_uses_reader_org',
     req = { path = '/tmp/doc/ejemplo.org', filetype = 'org' },
     cmd = { 'pandoc', '--from=org', '--to=html', '--output=ejemplo.html', '--', 'ejemplo.org' },
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.html',
   },
   {
-    name = '11_filetype_desconocido_sin_from',
+    name = '11_unknown_filetype_without_from',
     req = { path = '/tmp/doc/notas.txt', filetype = 'text' },
     cmd = { 'pandoc', '--to=html', '--output=notas.html', '--', 'notas.txt' },
     cwd = '/tmp/doc', output = '/tmp/doc/notas.html',
   },
 
-  -- Rutas (R1, R2, R9) -------------------------------------------------------
+  -- Paths (R1, R2, R9) --------------------------------------------------------
   {
-    -- Cada ruta con espacios es UN elemento del argv: no hay shell.
-    name = '12_rutas_con_espacios',
+    -- Each path with spaces is ONE argv element: there is no shell.
+    name = '12_paths_with_spaces',
     req = { path = '/tmp/mis docs/mi informe.md' },
     cmd = { 'pandoc', '--from=markdown', '--to=html', '--output=mi informe.html', '--', 'mi informe.md' },
     cwd = '/tmp/mis docs', output = '/tmp/mis docs/mi informe.html',
   },
   {
-    name = '13_solo_se_quita_la_ultima_extension',
+    name = '13_only_the_last_extension_is_removed',
     req = { path = '/tmp/doc/notas.v2.md' },
     cmd = { 'pandoc', '--from=markdown', '--to=html', '--output=notas.v2.html', '--', 'notas.v2.md' },
     cwd = '/tmp/doc', output = '/tmp/doc/notas.v2.html',
   },
 
-  -- Errores (R1, R3, R6, R9) -------------------------------------------------
-  { name = '14_destino_desconocido', req = { target_id = 'epub' }, err = 'epub' },
-  { name = '15_conmutador_desconocido', req = { toggles = { tco = true } }, err = 'tco' },
-  { name = '16_ruta_relativa', req = { path = 'doc/x.md' }, err = 'doc/x%.md' },
+  -- Errors (R1, R3, R6, R9) ---------------------------------------------------
+  { name = '14_unknown_target', req = { target_id = 'epub' }, err = 'epub' },
+  { name = '15_unknown_toggle', req = { toggles = { tco = true } }, err = 'tco' },
+  { name = '16_relative_path', req = { path = 'doc/x.md' }, err = 'doc/x%.md' },
 
-  -- Modo buffer (R9) ---------------------------------------------------------
+  -- Buffer mode (R9) ----------------------------------------------------------
   {
-    name = '17_html_a_buffer_sin_output',
+    name = '17_html_to_buffer_without_output',
     req = { mode = 'buffer' },
     cmd = { 'pandoc', '--from=markdown', '--to=html', '--', 'ejemplo.md' },
     cwd = '/tmp/doc', output = nil,
   },
-  { name = '18_pdf_a_buffer_es_error', req = { target_id = 'pdf', mode = 'buffer' }, err = 'pdf' },
+  { name = '18_pdf_to_buffer_is_an_error', req = { target_id = 'pdf', mode = 'buffer' }, err = 'pdf' },
 
-  -- Protección de la entrada (R9) --------------------------------------------
+  -- Protecting the input (R9) -------------------------------------------------
   {
-    name = '19_salida_igual_a_entrada_es_error',
+    name = '19_output_equal_to_input_is_an_error',
     req = { target_id = 'gfm_md' },
     targets = SAME_EXT_TARGETS,
     err = 'sobrescrib',
   },
 
-  -- Estado con valores false (R6) --------------------------------------------
+  -- State with false values (R6) ----------------------------------------------
   {
-    name = '20_toggle_false_es_como_ausente',
+    name = '20_toggle_false_is_like_absent',
     req = { toggles = { toc = false } },
     cmd = { 'pandoc', '--from=markdown', '--to=html', '--output=ejemplo.html', '--', 'ejemplo.md' },
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.html',
   },
 
-  -- Casos extra de R7 que la tabla del diseño no cubría -----------------------
+  -- Extra cases of R7 that the design table did not cover ---------------------
   {
-    name = '21_standalone_solo',
+    name = '21_standalone_alone',
     req = { toggles = { standalone = true } },
     cmd = { 'pandoc', '--from=markdown', '--to=html', '--standalone', '--output=ejemplo.html', '--', 'ejemplo.md' },
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.html',
   },
   {
-    -- pdf ya es standalone: pedirlo explícitamente no añade el flag.
-    name = '22_standalone_en_pdf_no_se_emite',
+    -- pdf is already standalone: asking for it explicitly adds no flag.
+    name = '22_standalone_in_pdf_is_not_emitted',
     req = { target_id = 'pdf', toggles = { standalone = true } },
     cmd = { 'pandoc', '--from=markdown', '--to=pdf', '--pdf-engine=xelatex', '--output=ejemplo.pdf', '--', 'ejemplo.md' },
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.pdf',
   },
   {
-    name = '23_number_sections_si_aplica_a_docx',
+    name = '23_number_sections_applies_to_docx',
     req = { target_id = 'docx', toggles = { number_sections = true } },
     cmd = { 'pandoc', '--from=markdown', '--to=docx', '--number-sections', '--output=ejemplo.docx', '--', 'ejemplo.md' },
     cwd = '/tmp/doc', output = '/tmp/doc/ejemplo.docx',
   },
 
-  -- Casos límite encontrados en la revisión ---------------------------------
-  -- (el 27, pdf_engine = nil, va aparte: un nil no se puede expresar en req)
-  { name = '25_modo_desconocido_es_error', req = { mode = 'files' }, err = 'files' },
-  { name = '26_ruta_sin_nombre_de_fichero', req = { path = '/tmp/doc/' }, err = '/tmp/doc/' },
+  -- Edge cases found in review ------------------------------------------------
+  -- (27, pdf_engine = nil, is separate: a nil cannot be expressed in req)
+  { name = '25_unknown_mode_is_an_error', req = { mode = 'files' }, err = 'files' },
+  { name = '26_path_without_file_name', req = { path = '/tmp/doc/' }, err = '/tmp/doc/' },
   {
-    -- En la raíz, output no debe quedar como '//ejemplo.html'.
-    name = '28_fichero_en_la_raiz',
+    -- At the root, output must not end up as '//ejemplo.html'.
+    name = '28_file_at_the_root',
     req = { path = '/ejemplo.md' },
     cmd = { 'pandoc', '--from=markdown', '--to=html', '--output=ejemplo.html', '--', 'ejemplo.md' },
     cwd = '/', output = '/ejemplo.html',
   },
 }
 
--- Ejecuta un caso: o bien build devuelve exactamente {cmd, cwd, output} y
--- ningún error, o bien devuelve nil y un error que casa con c.err.
+-- Runs a case: either build returns exactly {cmd, cwd, output} and no
+-- error, or it returns nil and an error that matches c.err.
 local function run_case(t, c)
   local argv = t.load_pure('pandoc_dispatch.argv')
   local catalog = t.load_pure('pandoc_dispatch.targets')
@@ -205,9 +205,9 @@ local function run_case(t, c)
   local got, err = argv.build(request(c.req), targets, catalog.toggles)
 
   if c.err then
-    t.eq(got, nil, 'se esperaba un error, no un comando')
+    t.eq(got, nil, 'expected an error, not a command')
     t.ok(type(err) == 'string' and err:find(c.err),
-      ('el error debería contener "%s"; fue: %s'):format(c.err, tostring(err)))
+      ('the error should contain "%s"; it was: %s'):format(c.err, tostring(err)))
   else
     t.eq(err, nil, 'error inesperado')
     t.eq(got, { cmd = c.cmd, cwd = c.cwd, output = c.output })
@@ -222,9 +222,9 @@ for _, c in ipairs(CASES) do
   end
 end
 
--- Propiedad transversal: build no toca sus argumentos (ni el estado del
--- usuario ni el catálogo, que require comparte entre todos los módulos).
-suite.test_24_build_no_modifica_sus_argumentos = function(t)
+-- Cross-cutting property: build does not touch its arguments (neither the
+-- user's state nor the catalog, which require shares between all modules).
+suite.test_24_build_does_not_modify_its_arguments = function(t)
   local argv = t.load_pure('pandoc_dispatch.argv')
   local catalog = t.load_pure('pandoc_dispatch.targets')
   local req = request({ target_id = 'pdf', toggles = { toc = true, citeproc = true } })
@@ -235,9 +235,9 @@ suite.test_24_build_no_modifica_sus_argumentos = function(t)
   t.eq({ req = req, targets = catalog.targets, toggles = catalog.toggles }, before)
 end
 
--- request({ pdf_engine = nil }) no quita nada: pairs nunca ve claves nil.
--- Hay que borrar el campo a mano después de copiar la base.
-suite.test_27_pdf_sin_motor_es_error = function(t)
+-- request({ pdf_engine = nil }) removes nothing: pairs never sees nil keys.
+-- The field has to be deleted by hand after copying the base.
+suite.test_27_pdf_without_engine_is_an_error = function(t)
   local argv = t.load_pure('pandoc_dispatch.argv')
   local catalog = t.load_pure('pandoc_dispatch.targets')
   local req = request({ target_id = 'pdf' })
@@ -245,17 +245,17 @@ suite.test_27_pdf_sin_motor_es_error = function(t)
 
   local ok, got, err = pcall(argv.build, req, catalog.targets, catalog.toggles)
 
-  t.ok(ok, 'build no debe lanzar error, sino devolver nil, err: ' .. tostring(got))
-  t.eq(got, nil, 'se esperaba un error, no un comando')
+  t.ok(ok, 'build must not throw but return nil, err: ' .. tostring(got))
+  t.eq(got, nil, 'expected an error, not a command')
   t.ok(type(err) == 'string' and err:find('pdf_engine'),
-    'el error debería contener "pdf_engine"; fue: ' .. tostring(err))
+    'the error should contain "pdf_engine"; it was: ' .. tostring(err))
 end
 
--- argv.applies es pública: render.lua la recibe inyectada para pintar en
--- gris lo que no aplica, con la MISMA regla que usa build (R6).
-suite.test_29_applies_es_publica = function(t)
+-- argv.applies is public: render.lua gets it injected to grey out what
+-- does not apply, with the SAME rule build uses (R6).
+suite.test_29_applies_is_public = function(t)
   local argv = t.load_pure('pandoc_dispatch.argv')
-  t.ok(type(argv.applies) == 'function', 'argv debe exportar M.applies')
+  t.ok(type(argv.applies) == 'function', 'argv must export M.applies')
 
   local todos = { id = 'toc', flag = '--toc' }
   local algunos = { id = 'number_sections', flag = '--number-sections', applies_to = { 'html', 'pdf' } }
@@ -267,22 +267,22 @@ suite.test_29_applies_es_publica = function(t)
 end
 
 -- R12 ---------------------------------------------------------------------------
-suite.test_30_log_justo_antes_del_separador = function(t)
+suite.test_30_log_right_before_the_separator = function(t)
   local argv = t.load_pure('pandoc_dispatch.argv')
   local catalog = t.load_pure('pandoc_dispatch.targets')
   local with = argv.build(request({ log = '/tmp/pd/log.json' }), catalog.targets, catalog.toggles)
   local without = argv.build(request(), catalog.targets, catalog.toggles)
 
-  t.ok(with, 'se esperaba un comando')
+  t.ok(with, 'expected a command')
   local n = #with.cmd
   t.eq({ with.cmd[n - 2], with.cmd[n - 1] }, { '--log=/tmp/pd/log.json', '--' })
   for _, a in ipairs(without.cmd) do
-    t.ok(not a:find('^%-%-log'), 'sin req.log no hay --log: ' .. table.concat(without.cmd, ' '))
+    t.ok(not a:find('^%-%-log'), 'without req.log there is no --log: ' .. table.concat(without.cmd, ' '))
   end
 end
 
 -- R13 ---------------------------------------------------------------------------
-suite.test_31_destino_standalone = function(t)
+suite.test_31_standalone_target = function(t)
   local argv = t.load_pure('pandoc_dispatch.argv')
   local catalog = t.load_pure('pandoc_dispatch.targets')
   local plain = argv.build(request({ target_id = 'latex' }), catalog.targets, catalog.toggles)
@@ -294,11 +294,11 @@ suite.test_31_destino_standalone = function(t)
   })
   t.eq(both and both.cmd, {
     'pandoc', '--from=markdown', '--to=latex', '--standalone', '--toc', '--output=ejemplo.latex.tex', '--', 'ejemplo.md',
-  }, '--standalone una sola vez aunque el conmutador también lo pida')
+  }, '--standalone once even if the toggle asks for it too')
 end
 
 -- R14 ---------------------------------------------------------------------------
-suite.test_32_defaults_lo_primero = function(t)
+suite.test_32_defaults_first = function(t)
   local argv = t.load_pure('pandoc_dispatch.argv')
   local catalog = t.load_pure('pandoc_dispatch.targets')
   local targets = vim.deepcopy(catalog.targets)
@@ -311,19 +311,19 @@ suite.test_32_defaults_lo_primero = function(t)
     '--output=ejemplo.html', '--', 'ejemplo.md',
   })
   for _, a in ipairs(plain.cmd) do
-    t.ok(not a:find('^%-%-defaults'), 'sin defaults no hay --defaults')
+    t.ok(not a:find('^%-%-defaults'), 'without defaults there is no --defaults')
   end
 end
 
 -- R15 ---------------------------------------------------------------------------
-suite.test_33_provides_quita_el_flag = function(t)
+suite.test_33_provides_removes_the_flag = function(t)
   local argv = t.load_pure('pandoc_dispatch.argv')
   local catalog = t.load_pure('pandoc_dispatch.targets')
   local req = request({ toggles = { citeproc = true, toc = true }, provides = { citeproc = true } })
   local got = argv.build(req, catalog.targets, catalog.toggles)
   t.eq(got and got.cmd, {
     'pandoc', '--from=markdown', '--to=html', '--standalone', '--toc', '--output=ejemplo.html', '--', 'ejemplo.md',
-  }, 'citeproc lo trae el perfil: sin --citeproc')
+  }, 'the profile enables citeproc: no --citeproc')
 end
 
 return suite

@@ -1,56 +1,56 @@
--- render.lua — del estado del menú a texto y resaltado. Módulo PURO.
+-- render.lua — from menu state to text and highlights. PURE module.
 --
--- Sin vim, io, os ni require: lo carga el runner en un entorno aislado.
--- Recibe el catálogo y la regla "¿este conmutador aplica a este writer?"
--- (argv.applies) como argumentos: la regla vive en un solo sitio.
+-- No vim, io, os or require: the test runner loads it in an isolated environment.
+-- It gets the catalog and the rule "does this toggle apply to this writer?"
+-- (argv.applies) as arguments: the rule lives in a single place.
 --
 -- render(state, catalog, applies) → {
 --   lines = string[],
 --   highlights = { { row, col_start, col_end, group }, … },
 -- }
--- row empieza en 0; col_start/col_end son BYTES, col_end excluido (como
--- nvim_buf_set_extmark). La UI los pasa a la API sin hacer cuentas.
+-- row starts at 0; col_start/col_end are BYTES, col_end excluded (as in
+-- nvim_buf_set_extmark). The UI passes them to the API without arithmetic.
 --
--- Contrato (cada regla tiene al menos un caso en tests/unit/test_render.lua):
+-- Contract (every rule has at least one case in tests/unit/test_render.lua):
 --
---   R1  Formato de las líneas:
---         título:      ' ' .. texto
---         conmutador:  '   ' .. key .. '  ' .. ('[x]' o '[ ]') .. ' ' .. label
---         destino:     '   ' .. key .. '  ' .. label
---         modo:        '   ' .. key .. '  ' .. texto del modo
---       Entre la sección de conmutadores y la de abajo, una línea vacía.
---   R2  Títulos de la sección de conmutadores: root → 'Conmutadores  (-)';
+--   R1  Line format:
+--         title:       ' ' .. text
+--         toggle:      '   ' .. key .. '  ' .. ('[x]' or '[ ]') .. ' ' .. label
+--         target:      '   ' .. key .. '  ' .. label
+--         mode:        '   ' .. key .. '  ' .. text of the mode
+--       An empty line between the toggles section and the one below.
+--   R2  Titles of the toggles section: root → 'Conmutadores  (-)';
 --       toggles → 'Conmutadores: pulsa una tecla'; group → 'Conmutadores'.
---   R3  Sección de abajo: en root y toggles, título 'Exportar' y un destino
---       por línea (orden del catálogo) y, la última, 'x  Otro formato…' (7.3,
---       con su Key como un destino más); en group, título = label del destino
---       y los modos f 'a fichero', o 'a fichero y abrir', b 'a buffer'.
---   R4  Resaltado:
---         PandocDispatchTitle  el texto del título (sin el espacio inicial)
---         PandocDispatchKey    la tecla (1 carácter, col 3)
---         PandocDispatchOn     el '[x]' de los activos (cols 6–9)
---         PandocDispatchInapt  la línea ENTERA (0 a #línea) de lo que no
---                              aplica; esa línea no lleva Key ni On.
---   R5  Inapt: en group, cada conmutador con applies(toggle, writer) falso,
---       y la línea 'b' si el destino es binary. En root y toggles no hay
---       writer elegido: nada es Inapt.
+--   R3  Lower section: in root and toggles, title 'Exportar' and one target
+--       per line (catalog order) and, last, 'x  Otro formato…' (7.3, with
+--       its Key like any target); in group, title = label of the target
+--       and the modes f 'a fichero', o 'a fichero y abrir', b 'a buffer'.
+--   R4  Highlights:
+--         PandocDispatchTitle  the text of the title (without the leading space)
+--         PandocDispatchKey    the key (1 character, col 3)
+--         PandocDispatchOn     the '[x]' of active toggles (cols 6–9)
+--         PandocDispatchInapt  the WHOLE line (0 to #line) of what does not
+--                              apply; that line gets neither Key nor On.
+--   R5  Inapt: in group, each toggle with applies(toggle, writer) false,
+--       and the 'b' line if the target is binary. In root and toggles no
+--       writer is chosen: nothing is Inapt.
 --   R6  closed → { lines = {}, highlights = {} }.
---   R7  render no modifica sus argumentos.
---   R9  (7.4) help: en vez de las dos secciones, tres, separadas por una
---       línea vacía:
---         ' Ayuda  (? o <BS> para volver)' y los items
+--   R7  render modifies none of its arguments.
+--   R9  (7.4) help: instead of the two sections, three, separated by an
+--       empty line:
+--         ' Ayuda  (? o <BS> para volver)' and the items
 --             - 'cambiar un conmutador', . 'repetir la última exportación',
 --             x 'otro formato de pandoc', q 'cerrar'
---         ' Conmutadores' y un item por conmutador: su flag, y
---             ' + --standalone' si needs_standalone.
---         ' Destinos' y un item por destino: writer .. ' → .' .. ext, y
---             ' (binario)' si binary, ' · -d ' .. defaults si lleva defaults.
---       Al final (8.1), una línea vacía y el título ':help pandoc-dispatch'.
---       Resaltado como en R4: Title en los títulos, Key en las teclas; nada
---       de On ni Inapt.
---   R8  applies se llama como applies(toggle, writer, target): el tercer
---       argumento (el destino entero) permite a la cáscara pintar en gris lo
---       que trae el defaults file del destino (argv.applies lo ignora).
+--         ' Conmutadores' and one item per toggle: its flag, plus
+--             ' + --standalone' if needs_standalone.
+--         ' Destinos' and one item per target: writer .. ' → .' .. ext, plus
+--             ' (binario)' if binary, ' · -d ' .. defaults if it has defaults.
+--       At the end (8.1), an empty line and the title ':help pandoc-dispatch'.
+--       Highlights as in R4: Title on titles, Key on keys; no On and no
+--       Inapt.
+--   R8  applies is called as applies(toggle, writer, target): the third
+--       argument (the whole target) lets the shell grey out what the
+--       target's defaults file already enables (argv.applies ignores it).
 
 local M = {}
 
@@ -68,14 +68,14 @@ local TOGGLES_TITLE = {
   group = 'Conmutadores',
 }
 
--- R3: un array, no una tabla { f = … }: el orden de las líneas importa.
+-- R3: an array, not a { f = … } table: the order of the lines matters.
 local MODES = {
   { key = 'f', text = 'a fichero' },
   { key = 'o', text = 'a fichero y abrir' },
   { key = 'b', text = 'a buffer' },
 }
 
--- Columnas fijas del formato de R1 (bytes, empezando en 0):
+-- Fixed columns of the R1 format (bytes, starting at 0):
 --   '   t  [x] Tabla…'
 --    0123456789
 local KEY_COL = 3
@@ -91,7 +91,7 @@ function M.render(state, catalog, applies)
     return { lines = lines, highlights = highlights }
   end
 
-  -- Añade una línea y devuelve su fila (empieza en 0, como la API).
+  -- Adds a line and returns its row (starting at 0, like the API).
   local function add(line)
     lines[#lines + 1] = line
     return #lines - 1
@@ -103,10 +103,10 @@ function M.render(state, catalog, applies)
 
   local function title(text)
     local line = ' ' .. text
-    hl(add(line), 1, #line, HL.title) -- # cuenta BYTES: justo lo que quiere la API
+    hl(add(line), 1, #line, HL.title) -- # counts BYTES: exactly what the API wants
   end
 
-  -- on: nil = sin casilla (destinos y modos); true/false = conmutador.
+  -- on: nil = no checkbox (targets and modes); true/false = toggle.
   local function item(key, text, on, inapt)
     local box = ''
     if on ~= nil then
@@ -115,7 +115,7 @@ function M.render(state, catalog, applies)
     local line = '   ' .. key .. '  ' .. box .. text
     local row = add(line)
 
-    if inapt then -- R4: la línea entera en gris, sin Key ni On
+    if inapt then -- R4: the whole line greyed out, without Key or On
       hl(row, 0, #line, HL.inapt)
       return
     end
@@ -125,8 +125,8 @@ function M.render(state, catalog, applies)
     end
   end
 
-  -- R9: la ayuda sustituye a las dos secciones. Sale del catálogo, así que
-  -- también explica los destinos y conmutadores que haya añadido el usuario.
+  -- R9: help replaces the two sections. It comes from the catalog, so it
+  -- also explains the targets and toggles the user has added.
   if state.screen == 'help' then
     title('Ayuda  (? o <BS> para volver)')
     item('-', 'cambiar un conmutador')
@@ -146,30 +146,30 @@ function M.render(state, catalog, applies)
         .. (t.defaults and (' · -d ' .. t.defaults) or ''))
     end
     add('')
-    title(':help pandoc-dispatch') -- el resto está en la vimdoc (8.1)
+    title(':help pandoc-dispatch') -- the rest is in the vimdoc (8.1)
     return { lines = lines, highlights = highlights }
   end
 
-  -- En group hay destino elegido; en root y toggles, no (R5).
+  -- In group a target is chosen; in root and toggles, not (R5).
   local target
   if state.screen == 'group' then
     for _, t in ipairs(catalog.targets) do
-      if t.id == state.target then -- por id: el estado guarda el id
+      if t.id == state.target then -- by id: the state keeps the id
         target = t
       end
     end
   end
 
-  -- Sección de conmutadores
+  -- Toggles section
   title(TOGGLES_TITLE[state.screen])
   for _, toggle in ipairs(catalog.toggles) do
-    local on = state.toggles[toggle.id] == true -- false y nil: desactivado
+    local on = state.toggles[toggle.id] == true -- false and nil: off
     local inapt = target ~= nil and not applies(toggle, target.writer, target) -- R8
     item(toggle.key, toggle.label, on, inapt)
   end
   add('')
 
-  -- Sección de abajo (R3)
+  -- Lower section (R3)
   if target then
     title(target.label)
     for _, mode in ipairs(MODES) do

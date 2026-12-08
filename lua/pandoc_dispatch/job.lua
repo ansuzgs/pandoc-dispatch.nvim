@@ -1,23 +1,25 @@
--- job.lua — lanza un proceso en segundo plano y avisa al terminar.
--- Módulo IMPURO (usa vim.system), pero no sabe nada de pandoc, la quickfix
--- ni el progreso: eso es de init.lua.
+-- job.lua — runs a process in the background and reports when it ends.
+-- IMPURE module (uses vim.system), but it knows nothing about pandoc, the
+-- quickfix list or progress messages: that belongs to init.lua.
 --
--- Contrato de run(cmd, opts, on_done) → handle | nil, err
--- (cada regla tiene al menos un caso en tests/unit/test_job.lua):
+-- Contract of run(cmd, opts, on_done) → handle | nil, err
+-- (every rule has at least one case in tests/unit/test_job.lua):
 --
---   J1  Lanza cmd (argv como lista, sin shell) con opts.cwd, opts.timeout
---       (ms; nil = sin límite) y opts.env (se SUMA al entorno heredado).
---   J2  Vuelve al momento con el handle de vim.system (para :kill(15)).
---       Nunca llama a :wait(): eso congelaría el editor.
---   J3  Si el proceso no puede arrancar (p. ej. el ejecutable no existe),
---       vim.system LANZA un error: run lo captura y devuelve nil, err, con
---       el err incluyendo cmd[1]. En ese caso on_done no se llama nunca.
---   J4  on_done(res) se llama exactamente una vez, con el
---       vim.SystemCompleted tal cual (code, signal, stdout, stderr).
---   J5  on_done se llama FUERA del fast event de libuv (con vim.schedule):
---       desde ahí se puede tocar buffers, la quickfix y vim.fn sin E5560.
---   J6  Timeout y cancelación no son especiales para job: llegan a on_done
---       como cualquier otro final (code 124 / signal 15, o signal 15).
+--   J1  Runs cmd (argv as a list, no shell) with opts.cwd, opts.timeout
+--       (ms; nil = no limit) and opts.env (ADDED to the inherited
+--       environment).
+--   J2  Returns at once with the vim.system handle (for :kill(15)).
+--       Never calls :wait(): that would freeze the editor.
+--   J3  If the process cannot start (e.g. the executable does not exist),
+--       vim.system THROWS: run catches it and returns nil, err, with err
+--       including cmd[1]. In that case on_done is never called.
+--   J4  on_done(res) is called exactly once, with the vim.SystemCompleted
+--       as is (code, signal, stdout, stderr).
+--   J5  on_done is called OUTSIDE libuv's fast event (with vim.schedule):
+--       from there buffers, the quickfix list and vim.fn can be used
+--       without E5560.
+--   J6  Timeout and cancellation are not special for job: they reach
+--       on_done like any other end (code 124 / signal 15, or signal 15).
 
 local M = {}
 
@@ -31,24 +33,24 @@ function M.run(cmd, opts, on_done)
     cwd = opts.cwd,
     timeout = opts.timeout,
     env = opts.env,
-    text = true, -- stderr como texto, con \r\n normalizado a \n
+    text = true, -- stderr as text, with \r\n normalised to \n
   }
 
-  -- J5: vim.system llama a esto desde un callback de libuv (fast event);
-  -- vim.schedule lo aplaza al bucle principal, donde se puede tocar todo.
+  -- J5: vim.system calls this from a libuv callback (fast event);
+  -- vim.schedule defers it to the main loop, where everything is allowed.
   local function on_exit(res)
     vim.schedule(function()
       on_done(res)
     end)
   end
 
-  -- J3: si el ejecutable no existe, vim.system lanza un error (ENOENT).
+  -- J3: if the executable does not exist, vim.system throws (ENOENT).
   local ok, obj = pcall(vim.system, cmd, sys_opts, on_exit)
   if not ok then
     return nil, ('no se pudo lanzar %s: %s'):format(cmd[1], obj)
   end
 
-  -- J2: el handle, sin esperar a que termine.
+  -- J2: the handle, without waiting for the process to end.
   return obj
 end
 

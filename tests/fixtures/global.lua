@@ -1,5 +1,5 @@
--- Fixture: un módulo "puro" que usa una global prohibida (os) al cargarse.
--- La comprobación estática solo busca vim; esto lo caza el entorno aislado.
+-- Fixture: a "pure" module that uses a forbidden global (os) while loading.
+-- The static check only looks for vim; the isolated environment catches this.
 local home = os.getenv('HOME')
 
 return { home = home }

@@ -1,90 +1,90 @@
--- config.lua — la configuración del usuario (vim.g.pandoc_dispatch) mezclada
--- con los valores por defecto y validada. Sin setup(): basta con la variable.
+-- config.lua — the user's configuration (vim.g.pandoc_dispatch) merged with
+-- the defaults and validated. No setup(): the variable is enough.
 --
 --   vim.g.pandoc_dispatch = {
 --     cmd = 'pandoc', pdf_engine = 'xelatex', timeout = 120000, open = true,
---     readers = { quarto = 'markdown', org = false },   -- añadir / quitar
+-- add / remove
 --     targets = {
---       html = { key = 'w' },                          -- cambiar campos
+-- change fields
 --       epub = { key = 'e', label = 'EPUB', writer = 'epub3', ext = 'epub',
---                binary = true, implicit_standalone = true },  -- nuevo
---       docx = false,                                  -- quitar
+-- new
+-- remove
 --     },
---     toggles = { citeproc = { key = 'b' } },          -- mismas reglas
+-- same rules
 --   }
 --
--- M.defaults            valores por defecto (cmd, pdf_engine, timeout, open,
---                       y readers/targets/toggles de targets.lua).
+-- M.defaults            default values (cmd, pdf_engine, timeout, open,
+--                       and readers/targets/toggles from targets.lua).
 -- M.resolve(user) → pd.Config | nil, err
 -- M.get()         → M.resolve(vim.g.pandoc_dispatch)
--- M.lint(user)    → { { level = 'ok'|'warn'|'error', msg }, … } para :checkhealth
+-- M.lint(user)    → { { level = 'ok'|'warn'|'error', msg }, … } for :checkhealth
 --
--- Contrato (cada regla tiene al menos un caso en tests/unit/test_config.lua):
+-- Contract (every rule has at least one case in tests/unit/test_config.lua):
 --
---   C1  resolve(nil) = una COPIA de defaults: modificar el resultado no
---       cambia defaults. resolve no modifica la tabla del usuario.
---   C2  cmd, pdf_engine (string), timeout (number), open (boolean): el
---       valor del usuario reemplaza al de defaults.
---   C3  readers: mezcla clave a clave; un valor false quita la entrada.
---   C4  targets y toggles se configuran como mapas id → tabla | false:
---       - id existente: solo cambian los campos dados; conserva su posición;
---       - id nuevo: se añade AL FINAL; varios nuevos, ordenados por id;
---       - false: se quita.
---       El resultado es un array (el orden del menú) y cada entrada lleva su
---       campo id = la clave del mapa.
---   C5  Validación: cada campo de un destino o conmutador del resultado
---       tiene que tener su tipo (key: un solo carácter; label, writer, ext,
+--   C1  resolve(nil) = a COPY of defaults: modifying the result does not
+--       change defaults. resolve does not modify the user's table.
+--   C2  cmd, pdf_engine (string), timeout (number), open (boolean): the
+--       user's value replaces the default.
+--   C3  readers: merged key by key; a false value removes the entry.
+--   C4  targets and toggles are configured as maps id → table | false:
+--       - existing id: only the given fields change; it keeps its place;
+--       - new id: added AT THE END; several new ones, sorted by id;
+--       - false: removed.
+--       The result is an array (the order of the menu) and each entry has
+--       an id field = the key of the map.
+--   C5  Validation: each field of a target or toggle of the result must
+--       have its type (key: a single character; label, writer, ext,
 --       flag: string; binary, implicit_standalone, needs_standalone:
---       boolean; applies_to: lista de strings; los dos últimos, opcionales).
---       Un destino nuevo incompleto es un error.
---   C6  Un error devuelve nil, err; err nombra la ruta del campo:
---       'targets.epub.writer', 'readers.quarto', 'timeout'… Si
---       vim.g.pandoc_dispatch no es una tabla, la ruta es 'pandoc_dispatch'.
---   C7  Claves desconocidas (erratas): se ignoran aquí; las avisa
---       :checkhealth (5.3).
---   C8  Un destino puede llevar defaults (string, opcional): el nombre o la
---       ruta de un defaults file de pandoc (7.1).
---   C9  (8.1) fields() → { targets = {…}, toggles = {…} }: los nombres de
---       campo que acepta cada esquema, ordenados. Una tabla nueva cada vez.
---       Lo usa el test de la documentación.
+--       boolean; applies_to: list of strings; the last two, optional).
+--       An incomplete new target is an error.
+--   C6  An error returns nil, err; err names the path of the field:
+--       'targets.epub.writer', 'readers.quarto', 'timeout'… If
+--       vim.g.pandoc_dispatch is not a table, the path is 'pandoc_dispatch'.
+--   C7  Unknown keys (typos): ignored here; :checkhealth reports them
+--       (5.3).
+--   C8  A target may have defaults (string, optional): the name or the
+--       path of a pandoc defaults file (7.1).
+--   C9  (8.1) fields() → { targets = {…}, toggles = {…} }: the field names
+--       each schema accepts, sorted. A new table every time.
+--       Used by the documentation test.
 --
--- lint(user): lo que :checkhealth dice de la configuración. No modifica user.
+-- lint(user): what :checkhealth says about the configuration. Does not modify user.
 --
---   L1  Si resolve(user) falla: solo { level = 'error', msg = err }.
---   L2  Clave desconocida de primer nivel → warn
+--   L1  If resolve(user) fails: only { level = 'error', msg = err }.
+--   L2  Unknown top-level key → warn
 --       '<clave>: clave desconocida (válidas: cmd, open, …)'.
---   L3  Campo desconocido en un destino o conmutador del usuario → warn
---       'targets.<id>.<campo>: campo desconocido'. (id es válido: se ignora.)
---   L4  Dos destinos con la misma tecla → error
---       'targets.<id1>, targets.<id2>: la misma tecla '<k>'' (ids en orden).
---   L5  Igual con dos conmutadores ('toggles.<id1>, toggles.<id2>: …').
---   L6  Destino con una tecla reservada del menú (q - . ?) → error
+--   L3  Unknown field in a target or toggle of the user → warn
+--       'targets.<id>.<campo>: campo desconocido'. (id is valid: ignored.)
+--   L4  Two targets with the same key → error
+--       'targets.<id1>, targets.<id2>: la misma tecla '<k>'' (ids in order).
+--   L5  Same with two toggles ('toggles.<id1>, toggles.<id2>: …').
+--   L6  Target with a key reserved by the menu (q - . ? x) → error
 --       'targets.<id>: la tecla '<k>' está reservada en el menú'.
---   L7  Conmutador con la tecla q → error, el mismo mensaje con toggles.
---       ('-', '.' y '?' no significan nada en la pantalla de conmutadores, y
---       destinos y conmutadores pueden compartir tecla: pantallas distintas.)
---   L8  Sin nada de lo anterior → { { level = 'ok', msg = 'configuración válida' } }.
---   Las entradas salen ordenadas por msg (empieza por la ruta): el orden de
---   pairs no debe llegar a :checkhealth.
+--   L7  Toggle with the key q → error, the same message with toggles.
+--       ('-', '.' and '?' mean nothing on the toggles screen, and targets
+--       and toggles may share a key: they are on different screens.)
+--   L8  None of the above → { { level = 'ok', msg = 'configuración válida' } }.
+--   Entries are sorted by msg (which starts with the path): the order of
+--   pairs must not reach :checkhealth.
 
 local M = {}
 
 local catalog = require('pandoc_dispatch.targets')
 
--- Copias: targets.lua es de solo lectura para todo el plugin.
+-- Copies: targets.lua is read-only for the whole plugin.
 M.defaults = {
   cmd = 'pandoc',
   pdf_engine = 'xelatex',
   timeout = 120000, -- ms
-  open = true, -- abrir el resultado si M.run no recibe modo
+  open = true, -- open the result if M.run gets no mode
   readers = vim.deepcopy(catalog.readers),
   targets = vim.deepcopy(catalog.targets),
   toggles = vim.deepcopy(catalog.toggles),
 }
 
--- Validadores para vim.validate: un tipo de Lua o una función.
+-- Validators for vim.validate: a Lua type or a function.
 local function is_key(v)
-  return type(v) == 'string' and vim.fn.strchars(v) == 1 -- caracteres, no bytes: 'ñ' vale
+  return type(v) == 'string' and vim.fn.strchars(v) == 1 -- characters, not bytes: 'ñ' is fine
 end
 
 local function is_string_list(v)
@@ -99,7 +99,7 @@ local function is_string_list(v)
   return true
 end
 
--- campo → { validador, opcional, descripción para el mensaje }
+-- field → { validator, optional, description for the message }
 local SCALARS = {
   cmd = { 'string' },
   pdf_engine = { 'string' },
@@ -126,8 +126,8 @@ local TOGGLE = {
   applies_to = { is_string_list, true, 'una lista de writers' },
 }
 
--- vim.validate lanza un error que ya empieza por el nombre (la ruta):
--- 'targets.html.key: expected un solo carácter, got ab'. Lo convertimos en
+-- vim.validate throws an error that already starts with the name (the path):
+-- 'targets.html.key: expected un solo carácter, got ab'. We turn it into
 -- false, err (C6).
 local function check(path, value, spec)
   local ok, err = pcall(vim.validate, path, value, spec[1], spec[2], spec[3])
@@ -138,7 +138,7 @@ local function table_or_nil(path, value)
   return check(path, value, { 'table', true })
 end
 
--- C4: base (array con id) + user (mapa id → tabla | false) → array nuevo.
+-- C4: base (array with id) + user (map id → table | false) → new array.
 local function merge_by_id(base, user, path, schema)
   local ok, err = table_or_nil(path, user)
   if not ok then
@@ -157,12 +157,12 @@ local function merge_by_id(base, user, path, schema)
       if not ok then
         return nil, err
       end
-      -- La última tabla gana: los campos del usuario pisan los del defecto.
+      -- The last table wins: the user's fields override the default ones.
       out[#out + 1] = vim.tbl_extend('force', vim.deepcopy(item), vim.deepcopy(change), { id = item.id })
     end
   end
 
-  -- Nuevos: al final y ordenados por id (pairs no tiene orden).
+  -- New ones: at the end, sorted by id (pairs has no order).
   local new = {}
   for id, change in pairs(user) do
     if not known[id] and change ~= false then
@@ -178,8 +178,8 @@ local function merge_by_id(base, user, path, schema)
     out[#out + 1] = vim.tbl_extend('force', vim.deepcopy(user[id]), { id = id })
   end
 
-  -- C5: se valida el RESULTADO de la mezcla: { key = 'w' } sobre html es
-  -- válido; un destino nuevo sin writer, no.
+  -- C5: the RESULT of the merge is validated: { key = 'w' } on html is
+  -- valid; a new target without writer is not.
   for _, item in ipairs(out) do
     local prefix = path .. '.' .. item.id .. '.'
     for field, spec in pairs(schema) do
@@ -201,7 +201,7 @@ function M.resolve(user)
     return nil, err
   end
   user = user or {}
-  local cfg = vim.deepcopy(M.defaults) -- C1: nunca se devuelve defaults
+  local cfg = vim.deepcopy(M.defaults) -- C1: defaults is never returned
 
   -- C2
   for key, spec in pairs(SCALARS) do
@@ -243,9 +243,9 @@ function M.resolve(user)
   return cfg
 end
 
--- Teclas que el menú ya usa en cada pantalla, antes de mirar el catálogo
--- (fsm.step): en root, q - . ? x (y <Esc>, <BS>, que no caben en un carácter);
--- en toggles solo q. Los modos f o b solo existen dentro del grupo.
+-- Keys the menu already uses on each screen, before looking at the catalog
+-- (fsm.step): in root, q - . ? x (and <Esc>, <BS>, which are not one character);
+-- in toggles only q. The f, o and b modes only exist inside a group.
 local RESERVED = {
   targets = { q = true, ['-'] = true, ['.'] = true, ['?'] = true, x = true },
   toggles = { q = true },
@@ -253,7 +253,7 @@ local RESERVED = {
 
 local SCHEMAS = { targets = TARGET, toggles = TOGGLE }
 
--- Claves válidas de primer nivel, ordenadas para el mensaje de L2.
+-- Valid top-level keys, sorted for the message of L2.
 local KNOWN = { readers = true, targets = true, toggles = true }
 for key in pairs(SCALARS) do
   KNOWN[key] = true
@@ -266,7 +266,7 @@ table.sort(KNOWN_LIST)
 function M.lint(user)
   local cfg, err = M.resolve(user)
   if not cfg then
-    return { { level = 'error', msg = err } } -- L1: sin cfg no hay más que mirar
+    return { { level = 'error', msg = err } } -- L1: without cfg there is nothing more to look at
   end
   user = user or {}
 
@@ -275,7 +275,7 @@ function M.lint(user)
     out[#out + 1] = { level = level, msg = fmt:format(...) }
   end
 
-  -- L2: lo que ESCRIBIÓ el usuario.
+  -- L2: what the user WROTE.
   for key in pairs(user) do
     if not KNOWN[key] then
       add('warn', '%s: clave desconocida (válidas: %s)', key, table.concat(KNOWN_LIST, ', '))
@@ -283,7 +283,7 @@ function M.lint(user)
   end
 
   for name, schema in pairs(SCHEMAS) do
-    -- L3: también lo del usuario; un campo raro del catálogo no es culpa suya.
+    -- L3: also the user's; an odd field in the catalog is not their fault.
     for id, entry in pairs(user[name] or {}) do
       if type(entry) == 'table' then
         for field in pairs(entry) do
@@ -294,8 +294,8 @@ function M.lint(user)
       end
     end
 
-    -- L4–L7: el RESULTADO. Una colisión puede ser entre un destino del
-    -- usuario y uno por defecto.
+    -- L4–L7: the RESULT. A collision may be between a target of the
+    -- user and a default one.
     local by_key = {}
     for _, item in ipairs(cfg[name]) do
       by_key[item.key] = by_key[item.key] or {}
@@ -315,15 +315,15 @@ function M.lint(user)
   if #out == 0 then
     return { { level = 'ok', msg = 'configuración válida' } } -- L8
   end
-  -- Los pairs de arriba no tienen orden: :checkhealth sí debe tenerlo.
+  -- The pairs above have no order: :checkhealth must have one.
   table.sort(out, function(a, b)
     return a.msg < b.msg
   end)
   return out
 end
 
--- Se llama en cada acción: cambiar vim.g vale ya, sin reiniciar. vim.g
--- devuelve una copia, así que resolve nunca toca la variable del usuario.
+-- Called on every action: changing vim.g works at once, without a restart.
+-- vim.g returns a copy, so resolve never touches the user's variable.
 ---@return pd.Config|nil
 ---@return string|nil err
 function M.get()
@@ -332,7 +332,7 @@ end
 
 ---@return { targets: string[], toggles: string[] }
 function M.fields()
-  -- C9: de los mismos esquemas que validan, así la doc no puede quedarse atrás.
+  -- C9: from the same schemas that validate, so the docs cannot fall behind.
   local out = {}
   for name, schema in pairs({ targets = TARGET, toggles = TOGGLE }) do
     out[name] = vim.tbl_keys(schema)

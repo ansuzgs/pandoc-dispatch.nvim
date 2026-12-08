@@ -1,26 +1,26 @@
--- tests/unit/test_health.lua — especificación de :checkhealth pandoc_dispatch
+-- tests/unit/test_health.lua — specification of :checkhealth pandoc_dispatch
 --
---   H1  Sección 'pandoc': el cmd CONFIGURADO. Ejecutable → ok con su ruta y la
---       primera línea de '<cmd> --version'. Si no → error.
---   H2  Sección 'Motor de PDF': el pdf_engine configurado. Ejecutable → ok;
---       si no → warn, solo si algún destino tiene writer 'pdf'.
---   H3  Sección 'Configuración': una entrada por cada una de
---       config.lint(vim.g.pandoc_dispatch), con su nivel.
---   H4  Con una configuración inválida, H1 y H2 usan los valores por defecto y
---       H3 muestra el error: el health nunca se rompe.
---   H5  (7.2) En la sección 'pandoc', tras H1 si cmd es ejecutable, con
---       init.output_formats(cmd): un warn por destino de formats.unknown,
---       "destino <id>: tu pandoc no tiene el writer '<writer>'", con el
---       consejo 'pandoc --list-output-formats'; si no hay ninguno, un ok
---       "<N> destinos, todos con writer conocido"; si la lista falla, un warn
---       que empieza por 'no se pudo obtener la lista de formatos'.
+--   H1  Section 'pandoc': the CONFIGURED cmd. Executable → ok with its path and
+--       the first line of '<cmd> --version'. Otherwise → error.
+--   H2  Section 'Motor de PDF': the configured pdf_engine. Executable → ok;
+--       otherwise → warn, only if some target has writer 'pdf'.
+--   H3  Section 'Configuración': one entry for each entry of
+--       config.lint(vim.g.pandoc_dispatch), with its level.
+--   H4  With an invalid configuration, H1 and H2 use the defaults and H3
+--       shows the error: the health check never breaks.
+--   H5  (7.2) In the 'pandoc' section, after H1 if cmd is executable, with
+--       init.output_formats(cmd): one warn per target of formats.unknown,
+--       "destino <id>: tu pandoc no tiene el writer '<writer>'", with the
+--       advice 'pandoc --list-output-formats'; if there are none, an ok
+--       "<N> destinos, todos con writer conocido"; if the list fails, a warn
+--       that starts with 'no se pudo obtener la lista de formatos'.
 --
--- vim.health.* se sustituye por funciones que registran lo que se pinta.
+-- vim.health.* is replaced by functions that record what is printed.
 
 local health = require('pandoc_dispatch.health')
 
--- Ejecuta health.check() con vim.g.pandoc_dispatch = user y devuelve lo
--- pintado: { { section = 'pandoc', level = 'ok', msg = '…' }, … }.
+-- Runs health.check() with vim.g.pandoc_dispatch = user and returns what
+-- was printed: { { section = 'pandoc', level = 'ok', msg = '…' }, … }.
 local function check(user)
   local saved_g, saved_health = vim.g.pandoc_dispatch, vim.health
   local out, section = {}, nil
@@ -72,35 +72,35 @@ end
 local suite = {}
 
 -- H1 ---------------------------------------------------------------------------
-suite.test_01_cmd_configurado = function(t)
+suite.test_01_configured_cmd = function(t)
   local out = check({ cmd = fake(t) })
   local e = find(out, 'pandoc', 'ok', fake(t))
-  t.ok(e, 'se esperaba un ok con la ruta del cmd configurado: ' .. vim.inspect(out))
-  t.ok(e and e.msg:find('0.0-falso', 1, true), 'y con su versión: ' .. vim.inspect(e))
+  t.ok(e, 'expected an ok with the path of the configured cmd: ' .. vim.inspect(out))
+  t.ok(e and e.msg:find('0.0-falso', 1, true), 'and with its version: ' .. vim.inspect(e))
 end
 
-suite.test_02_cmd_inexistente = function(t)
+suite.test_02_missing_cmd = function(t)
   local out = check({ cmd = '/no/existe/pandoc' })
   t.ok(find(out, 'pandoc', 'error', '/no/existe/pandoc'),
-    'se esperaba un error con el cmd: ' .. vim.inspect(in_section(out, 'pandoc')))
+    'expected an error with the cmd: ' .. vim.inspect(in_section(out, 'pandoc')))
 end
 
 -- H2 ---------------------------------------------------------------------------
-suite.test_03_motor_de_pdf = function(t)
+suite.test_03_pdf_engine = function(t)
   local engine = '/no/existe/motor'
   local with_pdf = check({ cmd = fake(t), pdf_engine = engine })
   local without_pdf = check({ cmd = fake(t), pdf_engine = engine, targets = { pdf = false } })
-  local here = check({ cmd = fake(t), pdf_engine = fake(t) }) -- algo ejecutable
+  local here = check({ cmd = fake(t), pdf_engine = fake(t) }) -- something executable
 
   t.ok(find(with_pdf, 'Motor de PDF', 'warn', engine),
-    'motor inexistente con destino pdf → warn: ' .. vim.inspect(in_section(with_pdf, 'Motor de PDF')))
-  t.eq(find(without_pdf, 'Motor de PDF', 'warn', engine), nil, 'sin destinos pdf no hay nada que avisar')
+    'missing engine with a pdf target → warn: ' .. vim.inspect(in_section(with_pdf, 'Motor de PDF')))
+  t.eq(find(without_pdf, 'Motor de PDF', 'warn', engine), nil, 'without pdf targets there is nothing to warn about')
   t.ok(find(here, 'Motor de PDF', 'ok', fake(t)),
     'motor ejecutable → ok: ' .. vim.inspect(in_section(here, 'Motor de PDF')))
 end
 
 -- H3 ---------------------------------------------------------------------------
-suite.test_04_lint_en_configuracion = function(t)
+suite.test_04_lint_in_configuration = function(t)
   local user = { cmd = fake(t), pdf_engin = 'x', targets = { web = { key = 'h', label = 'W', writer = 'html', ext = 'w.html', binary = false, implicit_standalone = false } } }
   local out = in_section(check(user), 'Configuración')
   local expected = {}
@@ -111,11 +111,11 @@ suite.test_04_lint_en_configuracion = function(t)
 end
 
 -- H4 ---------------------------------------------------------------------------
-suite.test_05_configuracion_invalida_no_rompe = function(t)
+suite.test_05_invalid_configuration_does_not_break = function(t)
   local out = check({ timeout = 'mucho' })
-  t.ok(#in_section(out, 'pandoc') > 0, 'la sección pandoc debe seguir (con los valores por defecto)')
-  t.ok(#in_section(out, 'Motor de PDF') > 0, 'la sección del motor debe seguir')
-  t.ok(find(out, 'Configuración', 'error', 'timeout'), 'y el error en Configuración: ' .. vim.inspect(out))
+  t.ok(#in_section(out, 'pandoc') > 0, 'the pandoc section must still be there (with the defaults)')
+  t.ok(#in_section(out, 'Motor de PDF') > 0, 'the engine section must still be there')
+  t.ok(find(out, 'Configuración', 'error', 'timeout'), 'and the error in Configuración: ' .. vim.inspect(out))
 end
 
 -- H5 ---------------------------------------------------------------------------
@@ -138,13 +138,13 @@ local function check_clean(user)
   return out
 end
 
-suite.test_h5_01_todos_conocidos = function(t)
+suite.test_h5_01_all_known = function(t)
   local out = check_clean({ cmd = fake(t) })
   local n = #require('pandoc_dispatch.config').defaults.targets
   t.ok(find(out, 'pandoc', 'ok', n .. ' destinos, todos con writer conocido'), vim.inspect(in_section(out, 'pandoc')))
 end
 
-suite.test_h5_02_writer_desconocido = function(t)
+suite.test_h5_02_unknown_writer = function(t)
   local out = check_clean({ cmd = fake(t), targets = {
     raro = { key = 'r', label = 'Raro', writer = 'noexiste+smart', ext = 'raro', binary = false,
       implicit_standalone = false },
@@ -152,13 +152,13 @@ suite.test_h5_02_writer_desconocido = function(t)
   t.ok(find(out, 'pandoc', 'warn', "destino raro: tu pandoc no tiene el writer 'noexiste+smart'"),
     vim.inspect(in_section(out, 'pandoc')))
   t.eq(#vim.tbl_filter(function(e) return e.level == 'warn' end, in_section(out, 'pandoc')), 1,
-    'solo el destino raro')
-  t.ok(not find(out, 'pandoc', 'ok', 'todos con writer conocido'), 'con un desconocido no hay ok')
+    'only the odd target')
+  t.ok(not find(out, 'pandoc', 'ok', 'todos con writer conocido'), 'with an unknown one there is no ok')
 end
 
-suite.test_h5_03_lista_que_falla = function(t)
+suite.test_h5_03_list_that_fails = function(t)
   local saved = vim.env.FAKE_PANDOC_CODE
-  vim.env.FAKE_PANDOC_CODE = '3' -- --version sale con 0 igualmente
+  vim.env.FAKE_PANDOC_CODE = '3' -- --version exits with 0 anyway
   local ok, out = pcall(check_clean, { cmd = fake(t) })
   vim.env.FAKE_PANDOC_CODE = saved
   if not ok then
@@ -168,9 +168,9 @@ suite.test_h5_03_lista_que_falla = function(t)
   t.ok(find(out, 'pandoc', 'warn', 'no se pudo obtener la lista de formatos'), vim.inspect(in_section(out, 'pandoc')))
 end
 
-suite.test_h5_04_sin_pandoc_no_se_pide_la_lista = function(t)
+suite.test_h5_04_without_pandoc_the_list_is_not_asked = function(t)
   local out = check_clean({ cmd = '/no/existe/pandoc' })
-  t.eq(#in_section(out, 'pandoc'), 1, 'solo el error de H1: ' .. vim.inspect(in_section(out, 'pandoc')))
+  t.eq(#in_section(out, 'pandoc'), 1, 'only the error of H1: ' .. vim.inspect(in_section(out, 'pandoc')))
 end
 
 return suite

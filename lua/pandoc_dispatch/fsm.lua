@@ -1,62 +1,62 @@
--- fsm.lua — máquina de estados del menú. Módulo PURO.
+-- fsm.lua — state machine of the menu. PURE module.
 --
--- Sin vim, io, os ni require: lo carga el runner en un entorno aislado.
--- El catálogo (destinos y conmutadores, con sus teclas) llega como argumento.
+-- No vim, io, os or require: the test runner loads it in an isolated environment.
+-- The catalog (targets and toggles, with their keys) comes in as an argument.
 --
--- Estado (pd.MenuState):
+-- State (pd.MenuState):
 --   { screen = 'root' | 'toggles' | 'group' | 'help' | 'closed',
---     target = id del destino (solo en 'group'),
+--     target = target id (only in 'group'),
 --     toggles = { [id] = true|false } }
 --
--- Acción (pd.MenuAction), siempre con kind:
+-- Action (pd.MenuAction), always with kind:
 --   { kind = 'none' }
 --   { kind = 'close' }
 --   { kind = 'run', target = id, mode = 'file'|'open'|'buffer', toggles = {…} }
 --   { kind = 'repeat' }
---   { kind = 'other', toggles = {…} }                 -- 7.3: otro formato
+--   { kind = 'other', toggles = {…} }                 -- 7.3: another format
 --   { kind = 'warn', msg = '…' }
 --
--- Contrato (cada regla tiene al menos un caso en tests/unit/test_fsm.lua):
+-- Contract (every rule has at least one case in tests/unit/test_fsm.lua):
 --
---   F1  initial(toggles) → { screen = 'root', toggles = copia de toggles o {} }.
---   F2  step(state, key, catalog) → new_state, action. NO modifica state ni
---       catalog: devuelve siempre una tabla nueva.
---   F3  root, '-' → toggles. toggles, tecla de un conmutador → root, con
---       toggles[id] = not toggles[id] (true / false, nunca nil al cambiar).
---   F4  root, tecla de un destino → group, con target = id.
---   F5  group, 'f' / 'o' / 'b' → closed, con action run (modo file / open /
---       buffer) y una COPIA de toggles.
---   F6  group de un destino binary, 'b' → sigue en group; warn que menciona
+--   F1  initial(toggles) → { screen = 'root', toggles = copy of toggles or {} }.
+--   F2  step(state, key, catalog) → new_state, action. Modifies NEITHER state
+--       nor catalog: always returns a new table.
+--   F3  root, '-' → toggles. toggles, key of a toggle → root, with
+--       toggles[id] = not toggles[id] (true / false, never nil on change).
+--   F4  root, key of a target → group, with target = id.
+--   F5  group, 'f' / 'o' / 'b' → closed, with action run (mode file / open /
+--       buffer) and a COPY of toggles.
+--   F6  group of a binary target, 'b' → stays in group; warn that mentions
 --       "binario".
---   F7  'q' o '<Esc>' en cualquier pantalla → closed, close.
---   F8  '<BS>' en toggles o group → root, none. En root → root, none.
+--   F7  'q' or '<Esc>' on any screen → closed, close.
+--   F8  '<BS>' in toggles or group → root, none. In root → root, none.
 --   F9  root, '.' → closed, repeat. root, '?' → help, none (7.4).
---   F10 Tecla sin transición → misma pantalla, warn que incluye la tecla.
---   F11 Las teclas de destinos y conmutadores salen del catálogo, no de aquí.
---   F12 Los conmutadores se conservan al navegar (entrar y salir de group…).
---   F13 En 'closed' cualquier tecla → closed, none.
---   F14 keys(catalog) → lista ordenada y sin repetir de TODAS las teclas que
---       la FSM entiende (especiales, modos y las del catálogo). La UI hace un
---       keymap por cada una.
---   F15 (7.3) root, 'x' → closed, { kind = 'other', toggles = COPIA }: quien
---       abrió el menú pregunta el formato. 'x' es una tecla especial.
---   F16 (7.4) help, '?' o '<BS>' → root, none. 'q'/'<Esc>' cierran (F7). Otra
---       tecla → warn (F10). Los conmutadores se conservan (F12).
+--   F10 Key without a transition → same screen, warn that includes the key.
+--   F11 The keys of targets and toggles come from the catalog, not from here.
+--   F12 Toggles are kept while navigating (entering and leaving group…).
+--   F13 In 'closed' any key → closed, none.
+--   F14 keys(catalog) → sorted list, without repeats, of ALL the keys the
+--       FSM understands (special ones, modes and the catalog's). The UI
+--       makes one keymap for each.
+--   F15 (7.3) root, 'x' → closed, { kind = 'other', toggles = COPY }: whoever
+--       opened the menu asks for the format. 'x' is a special key.
+--   F16 (7.4) help, '?' or '<BS>' → root, none. 'q'/'<Esc>' close (F7). Any
+--       other key → warn (F10). Toggles are kept (F12).
 
 local M = {}
 
--- Teclas de la propia FSM (las del catálogo se añaden en keys()).
+-- Keys of the FSM itself (the catalog's are added in keys()).
 local CLOSE = { q = true, ['<Esc>'] = true }
-local MODES = { f = 'file', o = 'open', b = 'buffer' } -- F5: tecla → modo
+local MODES = { f = 'file', o = 'open', b = 'buffer' } -- F5: key → mode
 local SPECIAL = { 'q', '<Esc>', '<BS>', '-', '.', '?', 'x' }
 
--- Una tabla nueva cada vez: una constante compartida se podría modificar
--- desde fuera y cambiaría para todas las llamadas.
+-- A new table every time: a shared constant could be modified from
+-- outside and would change for every call.
 local function none()
   return { kind = 'none' }
 end
 
--- Copia de un nivel: los conmutadores son { id = boolean }, no hace falta más.
+-- One-level copy: toggles are { id = boolean }, nothing more is needed.
 local function copy(t)
   local c = {}
   for k, v in pairs(t or {}) do
@@ -65,7 +65,7 @@ local function copy(t)
   return c
 end
 
--- F2: todo estado nuevo se crea aquí, con SUS PROPIOS conmutadores.
+-- F2: every new state is created here, with ITS OWN toggles.
 local function new_state(screen, toggles, target)
   return { screen = screen, toggles = copy(toggles), target = target }
 end
@@ -87,10 +87,10 @@ end
 ---@param toggles? table<string, boolean>
 ---@return pd.MenuState
 function M.initial(toggles)
-  return new_state('root', toggles) -- F1: copia; quien llama conserva la suya
+  return new_state('root', toggles) -- F1: a copy; the caller keeps theirs
 end
 
--- Una función por pantalla: cada una solo conoce sus teclas.
+-- One function per screen: each one only knows its keys.
 
 local function step_root(state, key, catalog)
   if key == '-' then
@@ -98,9 +98,9 @@ local function step_root(state, key, catalog)
   elseif key == '.' then
     return new_state('closed', state.toggles), { kind = 'repeat' } -- F9
   elseif key == '?' then
-    return new_state('help', state.toggles), none() -- F9: la ayuda es una pantalla (7.4)
+    return new_state('help', state.toggles), none() -- F9: help is a screen (7.4)
   elseif key == 'x' then
-    -- F15: el formato lo pregunta quien abrió el menú, con el menú cerrado.
+    -- F15: the format is asked by whoever opened the menu, with the menu closed.
     return new_state('closed', state.toggles), { kind = 'other', toggles = copy(state.toggles) }
   end
 
@@ -127,19 +127,19 @@ local function step_group(state, key, catalog)
     return new_state('group', state.toggles, state.target), unknown(key)
   end
 
-  -- OJO: aquí se busca por id (el estado guarda el id), no por tecla.
+  -- CAREFUL: here the lookup is by id (the state keeps the id), not by key.
   local target = find_by(catalog.targets, 'id', state.target)
   if mode == 'buffer' and target and target.binary then -- F6
     return new_state('group', state.toggles, state.target),
       { kind = 'warn', msg = ('%s es binario: no se puede mandar a un buffer'):format(state.target) }
   end
 
-  -- F5: la acción lleva su propia copia; la UI puede guardarla o tocarla.
+  -- F5: the action carries its own copy; the UI may keep it or change it.
   return new_state('closed', state.toggles),
     { kind = 'run', target = state.target, mode = mode, toggles = copy(state.toggles) }
 end
 
--- F16: en la ayuda solo se lee. q, <Esc> y <BS> ya los trata M.step.
+-- F16: help is read-only. q, <Esc> and <BS> are already handled by M.step.
 local function step_help(state, key)
   if key == '?' then
     return new_state('root', state.toggles), none()
@@ -155,14 +155,14 @@ local STEPS = { root = step_root, toggles = step_toggles, group = step_group, he
 ---@return pd.MenuState new_state
 ---@return pd.MenuAction action
 function M.step(state, key, catalog)
-  -- Primero lo que vale igual en todas las pantallas.
+  -- First, what is the same on every screen.
   if state.screen == 'closed' then -- F13
     return new_state('closed', state.toggles), none()
   end
   if CLOSE[key] then -- F7
     return new_state('closed', state.toggles), { kind = 'close' }
   end
-  if key == '<BS>' then -- F8 (en root también: vuelve a root)
+  if key == '<BS>' then -- F8 (in root too: back to root)
     return new_state('root', state.toggles), none()
   end
 
@@ -185,7 +185,7 @@ function M.keys(catalog)
   for _, item in ipairs(catalog.targets) do add(item.key) end
   for _, item in ipairs(catalog.toggles) do add(item.key) end
 
-  table.sort(out) -- F14; además pairs(MODES) no tiene orden
+  table.sort(out) -- F14; besides, pairs(MODES) has no order
   return out
 end
 

@@ -1,5 +1,5 @@
--- tests/unit/test_defaults.lua — especificación de defaults.lua (puro).
--- Las reglas V1–V4 están en la cabecera de lua/pandoc_dispatch/defaults.lua.
+-- tests/unit/test_defaults.lua — specification of defaults.lua (pure).
+-- Rules V1–V4 are in the header of lua/pandoc_dispatch/defaults.lua.
 
 local suite = {}
 
@@ -8,7 +8,7 @@ local function load(t)
 end
 
 -- V1, V3 -------------------------------------------------------------------------
-suite.test_01_tres_sitios_en_orden = function(t)
+suite.test_01_three_places_in_order = function(t)
   local d = load(t)
   t.eq(d.candidates('informe', '/doc', { XDG_DATA_HOME = '/x', HOME = '/h' }), {
     '/doc/informe.yaml',
@@ -17,7 +17,7 @@ suite.test_01_tres_sitios_en_orden = function(t)
   })
 end
 
-suite.test_02_sin_xdg_usa_home = function(t)
+suite.test_02_without_xdg_uses_home = function(t)
   local d = load(t)
   t.eq(d.candidates('informe', '/doc', { HOME = '/h' }), {
     '/doc/informe.yaml',
@@ -26,7 +26,7 @@ suite.test_02_sin_xdg_usa_home = function(t)
   })
 end
 
-suite.test_03_con_extension_no_se_anade = function(t)
+suite.test_03_with_extension_none_is_added = function(t)
   local d = load(t)
   t.eq(d.candidates('perfiles/tesis.yml', '/doc', { HOME = '/h' }), {
     '/doc/perfiles/tesis.yml',
@@ -36,7 +36,7 @@ suite.test_03_con_extension_no_se_anade = function(t)
 end
 
 -- V2 ---------------------------------------------------------------------------
-suite.test_04_ruta_absoluta = function(t)
+suite.test_04_absolute_path = function(t)
   local d = load(t)
   t.eq(d.candidates('/etc/pandoc/informe', '/doc', { HOME = '/h' }), { '/etc/pandoc/informe.yaml' })
 end
@@ -54,10 +54,10 @@ suite.test_05_provides_citeproc = function(t)
     { 'filters:\n- citeproc\n', true },
     { 'filters:\n  - type: citeproc\n', true },
     { 'filters:\n  - quitar.lua\ntoc: true\n', false },
-    { 'filters:\n  - quitar.lua\ntoc: true\ncitas:\n  - citeproc\n', false }, -- otra clave
+    { 'filters:\n  - quitar.lua\ntoc: true\ncitas:\n  - citeproc\n', false }, -- another key
     { '# citeproc: true\n', false },
-    { 'metadata:\n  citeproc: true\n', false }, -- anidada: no es la opción
-    { 'citeproc: true # sí\n', true },
+    { 'metadata:\n  citeproc: true\n', false }, -- nested: not the option
+    { 'citeproc: true # yes\n', true },
     { '', false },
   }
   for _, case in ipairs(cases) do
@@ -67,7 +67,7 @@ suite.test_05_provides_citeproc = function(t)
   end
 end
 
-suite.test_06_texto_con_crlf = function(t)
+suite.test_06_text_with_crlf = function(t)
   local d = load(t)
   t.eq(d.provides_citeproc('toc: true\r\nciteproc: true\r\n'), true)
 end

@@ -1,30 +1,30 @@
--- tests/unit/test_doc.lua — la documentación no se queda atrás del código.
+-- tests/unit/test_doc.lua — the documentation does not fall behind the code.
 --
--- doc/pandoc-dispatch.txt (vimdoc, en inglés):
+-- doc/pandoc-dispatch.txt (vimdoc, in English):
 --
---   V1  :helptags la acepta sin errores (ni tags duplicados).
---   V2  Tags obligatorios: pandoc-dispatch, :PandocDispatch, g:pandoc_dispatch,
---       <Plug>(…) de cada mapping de plugin/, y las secciones
+--   V1  :helptags accepts it without errors (nor duplicated tags).
+--   V2  Required tags: pandoc-dispatch, :PandocDispatch, g:pandoc_dispatch,
+--       <Plug>(…) of every mapping in plugin/, and the sections
 --       pandoc-dispatch-{menu,config,targets,toggles,defaults,quickfix,health,
 --       limitations}.
---   V3  Cada clave de config.defaults tiene su tag pandoc-dispatch-<clave>.
---   V4  Cada campo de config.fields() aparece, al principio de una línea
---       sangrada, en la sección de su esquema (desde el tag
---       *pandoc-dispatch-targets* o *pandoc-dispatch-toggles* hasta la
---       siguiente línea de '='): '    writer   …'.
---   V5  Cada subcomando de M.subcommand_names() aparece como
---       ':PandocDispatch <nombre>'.
---   V6  Cada |enlace| existe: en la propia doc o en la ayuda de Neovim
+--   V3  Every key of config.defaults has its tag pandoc-dispatch-<key>.
+--   V4  Every field of config.fields() appears, at the start of an indented
+--       line, in the section of its schema (from the tag
+--       *pandoc-dispatch-targets* or *pandoc-dispatch-toggles* to the
+--       next line of '='): '    writer   …'.
+--   V5  Every subcommand of M.subcommand_names() appears as
+--       ':PandocDispatch <name>'.
+--   V6  Every |link| exists: in the doc itself or in Neovim's help
 --       ($VIMRUNTIME/doc/tags).
---   V7  Ninguna línea pasa de 78 columnas en pantalla; la última es la
+--   V7  No line is wider than 78 screen columns; the last one is the
 --       modeline 'vim:tw=78:ts=8:ft=help:norl:'.
 --
--- README.md (en inglés):
+-- README.md (in English):
 --
---   V8  El bloque de código que sigue a '<!-- menu -->' es, línea a línea, lo
---       que pinta render en la pantalla principal con el catálogo por
---       defecto: la "captura" no se desfasa.
---   V9  Remite a :help pandoc-dispatch.
+--   V8  The code block after '<!-- menu -->' is, line by line, what render
+--       paints on the main screen with the default catalog: the
+--       "screenshot" does not go stale.
+--   V9  It points to :help pandoc-dispatch.
 
 local suite = {}
 
@@ -40,11 +40,11 @@ end
 
 local function doc(t)
   local s = read(t, 'doc/pandoc-dispatch.txt')
-  t.ok(s, 'falta doc/pandoc-dispatch.txt')
+  t.ok(s, 'doc/pandoc-dispatch.txt is missing')
   return s or ''
 end
 
--- Los tags que define la doc: *así*.
+-- The tags the doc defines: *like this*.
 local function own_tags(text)
   local tags = {}
   for tag in text:gmatch('%*([^%s*|]+)%*') do
@@ -65,11 +65,11 @@ suite.test_01_helptags = function(t)
   local generated = vim.fn.filereadable(dir .. '/tags') == 1 and #vim.fn.readfile(dir .. '/tags') or 0
   vim.fn.delete(dir, 'rf')
   t.ok(ok, tostring(err))
-  t.ok(generated > 0, 'helptags no generó ningún tag')
+  t.ok(generated > 0, 'helptags generated no tags')
 end
 
 -- V2 ---------------------------------------------------------------------------
-suite.test_02_tags_obligatorios = function(t)
+suite.test_02_required_tags = function(t)
   local tags = own_tags(doc(t))
   local wanted = { 'pandoc-dispatch', ':PandocDispatch', 'g:pandoc_dispatch' }
   for _, s in ipairs({ 'menu', 'config', 'targets', 'toggles', 'defaults', 'quickfix', 'health', 'limitations' }) do
@@ -78,46 +78,46 @@ suite.test_02_tags_obligatorios = function(t)
   for plug in (read(t, 'plugin/pandoc_dispatch.lua') or ''):gmatch("'(<Plug>%b())'") do
     wanted[#wanted + 1] = plug
   end
-  t.ok(#wanted > 11, 'no se encontró ningún <Plug> en plugin/')
+  t.ok(#wanted > 11, 'no <Plug> found in plugin/')
   local missing = vim.tbl_filter(function(tag) return not tags[tag] end, wanted)
-  t.eq(missing, {}, 'tags que faltan')
+  t.eq(missing, {}, 'missing tags')
 end
 
 -- V3 ---------------------------------------------------------------------------
-suite.test_03_cada_clave_de_config = function(t)
+suite.test_03_every_config_key = function(t)
   local tags = own_tags(doc(t))
   local keys = vim.tbl_keys(require('pandoc_dispatch.config').defaults)
   table.sort(keys)
   local missing = vim.tbl_filter(function(k) return not tags['pandoc-dispatch-' .. k] end, keys)
-  t.eq(missing, {}, 'claves de configuración sin tag')
+  t.eq(missing, {}, 'configuration keys without a tag')
 end
 
 -- V4 ---------------------------------------------------------------------------
-suite.test_04_cada_campo = function(t)
+suite.test_04_every_field = function(t)
   local text = doc(t)
   local fields = require('pandoc_dispatch.config').fields()
   for _, schema in ipairs({ 'targets', 'toggles' }) do
     local from = text:find('*pandoc-dispatch-' .. schema .. '*', 1, true)
-    t.ok(from, 'falta la sección ' .. schema)
+    t.ok(from, 'missing section ' .. schema)
     local section = from and text:sub(from):match('^(.-)\n=====') or ''
     local missing = vim.tbl_filter(function(field)
       return not ('\n' .. section):find('\n%s+' .. vim.pesc(field) .. '%s')
     end, fields[schema])
-    t.eq(missing, {}, 'campos de ' .. schema .. ' sin documentar')
+    t.eq(missing, {}, 'fields of ' .. schema .. ' not documented')
   end
 end
 
 -- V5 ---------------------------------------------------------------------------
-suite.test_05_cada_subcomando = function(t)
+suite.test_05_every_subcommand = function(t)
   local text = doc(t)
   local missing = vim.tbl_filter(function(name)
     return not text:find(':PandocDispatch ' .. name, 1, true)
   end, require('pandoc_dispatch').subcommand_names())
-  t.eq(missing, {}, 'subcomandos sin documentar')
+  t.eq(missing, {}, 'subcommands not documented')
 end
 
 -- V6 ---------------------------------------------------------------------------
-suite.test_06_enlaces = function(t)
+suite.test_06_links = function(t)
   local text = doc(t)
   local known = own_tags(text)
   for _, line in ipairs(vim.fn.readfile(vim.env.VIMRUNTIME .. '/doc/tags')) do
@@ -129,11 +129,11 @@ suite.test_06_enlaces = function(t)
       broken[#broken + 1] = link
     end
   end
-  t.eq(broken, {}, 'enlaces sin destino')
+  t.eq(broken, {}, 'links without a target')
 end
 
 -- V7 ---------------------------------------------------------------------------
-suite.test_07_ancho_y_modeline = function(t)
+suite.test_07_width_and_modeline = function(t)
   local lines = vim.split(doc(t), '\n', { plain = true })
   while lines[#lines] == '' do
     lines[#lines] = nil
@@ -144,15 +144,15 @@ suite.test_07_ancho_y_modeline = function(t)
       wide[#wide + 1] = i
     end
   end
-  t.eq(wide, {}, 'líneas de más de 78 columnas')
+  t.eq(wide, {}, 'lines wider than 78 columns')
   t.eq(lines[#lines], ' vim:tw=78:ts=8:ft=help:norl:')
 end
 
 -- V8 ---------------------------------------------------------------------------
-suite.test_08_readme_menu_real = function(t)
+suite.test_08_readme_real_menu = function(t)
   local readme = read(t, 'README.md') or ''
   local block = readme:match('<!%-%- menu %-%->%s*```[^\n]*\n(.-)\n```')
-  t.ok(block, "falta el bloque tras '<!-- menu -->'")
+  t.ok(block, "missing the block after '<!-- menu -->'")
   local render = t.load_pure('pandoc_dispatch.render')
   local catalog = t.load_pure('pandoc_dispatch.targets')
   local argv = t.load_pure('pandoc_dispatch.argv')
@@ -161,8 +161,8 @@ suite.test_08_readme_menu_real = function(t)
 end
 
 -- V9 ---------------------------------------------------------------------------
-suite.test_09_readme_remite_a_la_ayuda = function(t)
-  t.ok((read(t, 'README.md') or ''):find(':help pandoc-dispatch', 1, true), 'el README no remite a la ayuda')
+suite.test_09_readme_points_to_the_help = function(t)
+  t.ok((read(t, 'README.md') or ''):find(':help pandoc-dispatch', 1, true), 'the README does not point to the help')
 end
 
 return suite

@@ -1,47 +1,47 @@
--- tests/run.lua — runner de tests mínimo de pandoc-dispatch.nvim
+-- tests/run.lua — minimal test runner of pandoc-dispatch.nvim
 --
--- Uso:
---   make test              todos los ficheros tests/unit/test_*.lua
---   make test T=argv       solo los ficheros cuyo nombre contenga "argv"
+-- Usage:
+--   make test              every tests/unit/test_*.lua file
+--   make test T=argv       only the files whose name contains "argv"
 --
--- Se ejecuta con: nvim --clean --headless -l tests/run.lua [filtro]
+-- Run with: nvim --clean --headless -l tests/run.lua [filter]
 --
--- El runner es "cáscara": puede usar vim.*. Los módulos PUROS (argv, targets…)
--- se cargan con t.load_pure(), en un entorno sin vim, io, os ni require.
+-- The runner is "shell": it may use vim.*. The PURE modules (argv, targets…)
+-- are loaded with t.load_pure(), in an environment without vim, io, os or require.
 --
--- Formato de un fichero de tests: devuelve una tabla de funciones test_*,
--- cada una recibe el objeto t con las aserciones:
+-- Format of a test file: it returns a table of test_* functions, each one
+-- receives the object t with the assertions:
 --
 --   return {
---     test_algo = function(t) t.eq(1 + 1, 2) end,
+--     test_something = function(t) t.eq(1 + 1, 2) end,
 --   }
 
--- ── Rutas ────────────────────────────────────────────────────────────────
+-- ── Paths ────────────────────────────────────────────────────────────────
 
--- arg[0] es la ruta del script tal como se pasó a nvim -l (relativa al cwd).
+-- arg[0] is the path of the script as given to nvim -l (relative to cwd).
 local ROOT = vim.fs.dirname(vim.fs.dirname(vim.fs.abspath(arg[0])))
 local UNIT_DIR = ROOT .. '/tests/unit'
-local FILTER = arg[1] -- nil si no se pasa filtro
+local FILTER = arg[1] -- nil without a filter
 
--- Con --clean el runtimepath no incluye el repo: sin esto, require() no
--- encuentra lua/pandoc_dispatch/*. Solo lo usan los tests de módulos
--- impuros; los puros se cargan con t.load_pure, que lee el fichero.
+-- With --clean the runtimepath does not include the repo: without this,
+-- require() would not find lua/pandoc_dispatch/*. Only tests of impure
+-- modules use it; pure ones are loaded with t.load_pure, which reads the file.
 vim.opt.rtp:prepend(ROOT)
 
--- ── Salida ───────────────────────────────────────────────────────────────
+-- ── Output ───────────────────────────────────────────────────────────────
 
--- Nunca print(): en nvim -l pierde saltos de línea y se desordena al
--- mezclarse con io.write. Todo pasa por aquí.
+-- Never print(): under nvim -l it loses newlines and gets out of order when
+-- mixed with io.write. Everything goes through here.
 local function out(s)
   io.stdout:write(s, '\n')
 end
 
--- Sangra cada línea de un texto multilínea (mensajes de fallo, trazas).
+-- Indents every line of a multi-line text (failure messages, tracebacks).
 local function indent(s)
   return (tostring(s):gsub('[^\n]+', '      %0'))
 end
 
--- Ruta relativa a la raíz del repo, para mensajes más cortos.
+-- Path relative to the repo root, for shorter messages.
 local function rel(path)
   if path:sub(1, #ROOT + 1) == ROOT .. '/' then
     return path:sub(#ROOT + 2)
@@ -49,13 +49,13 @@ local function rel(path)
   return path
 end
 
--- ── Aserciones ───────────────────────────────────────────────────────────
+-- ── Assertions ───────────────────────────────────────────────────────────
 
--- Prefijo que distingue un fallo de aserción (esperado, se muestra solo el
--- mensaje) de un error inesperado (un bug, se muestra la traza completa).
+-- Prefix that tells an assertion failure (expected: only the message is
+-- shown) from an unexpected error (a bug: the full traceback is shown).
 local ASSERT = 'ASSERT: '
 
--- Igualdad en profundidad. No maneja tablas con ciclos (aquí no hacen falta).
+-- Deep equality. Does not handle tables with cycles (not needed here).
 local function deep_equal(a, b)
   if type(a) ~= type(b) then
     return false
@@ -71,7 +71,7 @@ local function deep_equal(a, b)
       return false
     end
   end
-  -- Sin esta segunda pasada, {1, 2} sería igual a {1, 2, 3}.
+  -- Without this second pass, {1, 2} would equal {1, 2, 3}.
   for k in pairs(b) do
     if a[k] == nil then
       return false
@@ -80,9 +80,9 @@ local function deep_equal(a, b)
   return true
 end
 
--- ── Cargador aislado de módulos puros ────────────────────────────────────
+-- ── Isolated loader of pure modules ──────────────────────────────────────
 
--- Lo único que un módulo puro puede tocar.
+-- The only things a pure module may touch.
 local SAFE = {
   'assert', 'error', 'ipairs', 'next', 'pairs', 'pcall', 'select',
   'tonumber', 'tostring', 'type', 'unpack', 'string', 'table', 'math',
@@ -93,17 +93,17 @@ local function pure_env()
   for _, name in ipairs(SAFE) do
     env[name] = _G[name]
   end
-  -- Cualquier otra global (vim, io, os, require, print…) es un error con
-  -- fichero y línea del módulo.
+  -- Any other global (vim, io, os, require, print…) is an error with the
+  -- module's file and line.
   return setmetatable(env, {
     __index = function(_, k)
-      error('global no permitida en módulo puro: ' .. tostring(k), 2)
+      error('global not allowed in a pure module: ' .. tostring(k), 2)
     end,
   })
 end
 
--- Quita comentarios conservando los saltos de línea, para que el número de
--- línea de la comprobación estática siga siendo correcto.
+-- Removes comments keeping the newlines, so that the line number of the
+-- static check stays right.
 local function strip_comments(src)
   src = src:gsub('%-%-%[(=*)%[.-%]%1%]', function(block)
     return (block:gsub('[^\n]', ''))
@@ -111,73 +111,73 @@ local function strip_comments(src)
   return (src:gsub('%-%-[^\n]*', ''))
 end
 
--- Devuelve el módulo, o nil y un mensaje. Sin caché: cada llamada carga de
--- cero, así un test que modifique el catálogo no contamina a los demás.
+-- Returns the module, or nil and a message. No cache: every call loads from
+-- scratch, so a test that modifies the catalog does not pollute the others.
 local function load_pure_file(path)
   if path:sub(1, 1) ~= '/' then
     path = ROOT .. '/' .. path
   end
   local f = io.open(path, 'r')
   if not f then
-    return nil, 'no existe o no se puede leer: ' .. rel(path)
+    return nil, 'does not exist or cannot be read: ' .. rel(path)
   end
   local src = f:read('*a')
   f:close()
 
-  -- Comprobación estática: detecta vim también en caminos que ningún test
-  -- ejecuta. El patrón frontera evita falsos positivos como nvim_x o vimrc.
+  -- Static check: catches vim also in paths that no test runs. The frontier
+  -- pattern avoids false positives such as nvim_x or vimrc.
   local code = strip_comments(src)
   local pos = code:find('%f[%w_]vim%f[^%w_]')
   if pos then
     local _, newlines = code:sub(1, pos):gsub('\n', '')
-    return nil, ('%s:%d: un módulo puro no puede usar vim'):format(rel(path), newlines + 1)
+    return nil, ('%s:%d: a pure module cannot use vim'):format(rel(path), newlines + 1)
   end
 
-  -- '@' + ruta: los errores del módulo dirán "lua/…/argv.lua:12: …".
+  -- '@' + path: the module's errors will say "lua/…/argv.lua:12: …".
   local chunk, lerr = loadstring(src, '@' .. rel(path))
   if not chunk then
     return nil, lerr
   end
   setfenv(chunk, pure_env())
-  -- Si el módulo usa una global prohibida al cargarse, el error sube tal cual
-  -- (y el runner lo muestra con traza): es un fallo del módulo, no del test.
+  -- If the module uses a forbidden global while loading, the error goes up as
+  -- is (and the runner shows it with a traceback): the module is at fault.
   return chunk()
 end
 
--- ── El objeto t ──────────────────────────────────────────────────────────
+-- ── The t object ─────────────────────────────────────────────────────────
 
--- Un t nuevo por test. error(…, 2) hace que el fallo apunte a la línea del
--- test que llamó a la aserción, no a este fichero.
+-- A new t per test. error(…, 2) makes the failure point at the line of the
+-- test that called the assertion, not at this file.
 local function new_t()
   local t = {}
 
   function t.ok(cond, msg)
     if not cond then
-      error(ASSERT .. (msg or 'se esperaba un valor verdadero'), 2)
+      error(ASSERT .. (msg or 'expected a true value'), 2)
     end
   end
 
   function t.eq(got, expected, msg)
     if not deep_equal(got, expected) then
       error(
-        ASSERT .. (msg or 'valores distintos')
-          .. '\nesperado: ' .. vim.inspect(expected)
-          .. '\nobtenido: ' .. vim.inspect(got),
+        ASSERT .. (msg or 'values differ')
+          .. '\nexpected: ' .. vim.inspect(expected)
+          .. '\ngot:      ' .. vim.inspect(got),
         2
       )
     end
   end
 
-  -- Falla si fn NO lanza error, o si el mensaje no casa con el patrón Lua.
-  -- Devuelve el mensaje para poder comprobar más cosas.
+  -- Fails if fn does NOT throw, or if the message does not match the Lua pattern.
+  -- Returns the message so more things can be checked.
   function t.err(fn, pattern)
     local ok, e = pcall(fn)
     if ok then
-      error(ASSERT .. 'se esperaba un error y no lo hubo', 2)
+      error(ASSERT .. 'expected an error, there was none', 2)
     end
     e = tostring(e)
     if pattern and not e:find(pattern) then
-      error(ASSERT .. 'el error no casa con "' .. pattern .. '":\n' .. e, 2)
+      error(ASSERT .. 'the error does not match "' .. pattern .. '":\n' .. e, 2)
     end
     return e
   end
@@ -192,7 +192,7 @@ local function new_t()
     return mod
   end
 
-  -- Ruta relativa a la raíz del repo (p. ej. 'tests/fixtures/impuro.lua').
+  -- Path relative to the repo root (e.g. 'tests/fixtures/impure.lua').
   function t.load_pure_file(path)
     local mod, err = load_pure_file(path)
     if mod == nil then
@@ -201,14 +201,14 @@ local function new_t()
     return mod
   end
 
-  -- Raíz absoluta del repo, para tests que lanzan procesos (cwd distinto).
+  -- Absolute root of the repo, for tests that start processes (other cwd).
   t.root = ROOT
 
-  -- Contenido exacto de tests/fixtures/<name> ('rb': sin tocar los bytes).
+  -- Exact content of tests/fixtures/<name> ('rb': bytes untouched).
   function t.fixture(name)
     local f, err = io.open(ROOT .. '/tests/fixtures/' .. name, 'rb')
     if not f then
-      error(ASSERT .. 'no se puede leer el fixture: ' .. tostring(err), 2)
+      error(ASSERT .. 'cannot read the fixture: ' .. tostring(err), 2)
     end
     local data = f:read('*a')
     f:close()
@@ -218,10 +218,10 @@ local function new_t()
   return t
 end
 
--- ── Ejecución ────────────────────────────────────────────────────────────
+-- ── Running ──────────────────────────────────────────────────────────────
 
--- Manejador de xpcall: una aserción muestra solo su mensaje; cualquier otro
--- error (un bug) muestra la traza completa.
+-- xpcall handler: an assertion shows only its message; any other error
+-- (a bug) shows the full traceback.
 local function on_error(e)
   if type(e) == 'string' and e:find(ASSERT, 1, true) then
     return (e:gsub(ASSERT, '', 1))
@@ -239,7 +239,7 @@ local function list_test_files()
       table.insert(files, name)
     end
   end
-  table.sort(files) -- el sistema de ficheros no garantiza orden
+  table.sort(files) -- the file system does not guarantee an order
   return files
 end
 
@@ -250,7 +250,7 @@ local function sorted_test_names(suite)
       table.insert(names, name)
     end
   end
-  table.sort(names) -- pairs no garantiza orden
+  table.sort(names) -- pairs does not guarantee an order
   return names
 end
 
@@ -258,21 +258,21 @@ local total, failed = 0, 0
 
 local function fail(label, detail)
   failed = failed + 1
-  out('FALLO ' .. label)
+  out('FAIL  ' .. label)
   out(indent(detail))
 end
 
 local files = list_test_files()
 if #files == 0 then
-  out('No hay ficheros de test' .. (FILTER and (' que contengan "' .. FILTER .. '"') or ''))
+  out('No test files' .. (FILTER and (' containing "' .. FILTER .. '"') or ''))
   io.stdout:flush()
-  os.exit(1) -- probablemente una errata en el filtro: mejor rojo que verde
+  os.exit(1) -- probably a typo in the filter: better red than green
 end
 
 for _, file in ipairs(files) do
-  -- Los ficheros de test se cargan en el entorno normal: pueden usar vim.
-  -- Con loadstring y '@' + ruta relativa, los mensajes dicen
-  -- "tests/unit/test_x.lua:4" en vez de una ruta absoluta truncada.
+  -- Test files are loaded in the normal environment: they may use vim.
+  -- With loadstring and '@' + relative path, messages say
+  -- "tests/unit/test_x.lua:4" instead of a truncated absolute path.
   local chunk, lerr
   local f = io.open(UNIT_DIR .. '/' .. file, 'r')
   if f then
@@ -290,11 +290,11 @@ for _, file in ipairs(files) do
 
   if not ok or type(suite) ~= 'table' then
     total = total + 1
-    fail(file .. ' (no se pudo cargar)', ok and 'el fichero no devuelve una tabla' or suite)
+    fail(file .. ' (could not be loaded)', ok and 'the file does not return a table' or suite)
   else
     local names = sorted_test_names(suite)
     if #names == 0 then
-      out('AVISO ' .. file .. ': no contiene funciones test_*')
+      out('WARNING ' .. file .. ': has no test_* functions')
     end
     for _, name in ipairs(names) do
       total = total + 1
@@ -309,6 +309,6 @@ for _, file in ipairs(files) do
   end
 end
 
-out(('\n%d tests, %d %s'):format(total, failed, failed == 1 and 'fallo' or 'fallos'))
-io.stdout:flush() -- os.exit no vacía el buffer: sin esto se pierde el resumen
+out(('\n%d tests, %d %s'):format(total, failed, failed == 1 and 'failure' or 'failures'))
+io.stdout:flush() -- os.exit does not flush the buffer: without this the summary is lost
 os.exit(failed > 0 and 1 or 0)

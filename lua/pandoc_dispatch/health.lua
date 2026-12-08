@@ -1,10 +1,10 @@
--- health.lua — :checkhealth pandoc_dispatch. Contrato (H1–H5) en
--- tests/unit/test_health.lua. La lógica de la configuración está en
--- config.lint: aquí solo se pinta.
+-- health.lua — :checkhealth pandoc_dispatch. Contract (H1–H5) in
+-- tests/unit/test_health.lua. The configuration logic lives in config.lint:
+-- this module only prints.
 
 local M = {}
 
--- H5: ¿tiene este pandoc los writers de los destinos?
+-- H5: does this pandoc have the writers of the targets?
 ---@param cfg pd.Config
 local function check_writers(cfg)
   local set, err = require('pandoc_dispatch').output_formats(cfg.cmd)
@@ -32,7 +32,7 @@ local function check_pandoc(cfg)
     })
     return
   end
-  -- Primera línea de --version: 'pandoc 3.7.0.2'.
+  -- First line of --version: 'pandoc 3.7.0.2'.
   local res = vim.system({ cfg.cmd, '--version' }, { text = true }):wait(5000)
   local version = vim.split(res.stdout or '', '\n')[1] or ''
   vim.health.ok(('%s (%s)'):format(vim.fn.exepath(cfg.cmd), version))
@@ -61,8 +61,8 @@ end
 function M.check()
   local config = require('pandoc_dispatch.config')
   local user = vim.g.pandoc_dispatch
-  -- H4: con una configuración inválida, el resto sigue con los valores por
-  -- defecto; el error sale en la sección Configuración.
+  -- H4: with an invalid configuration the other sections use the defaults;
+  -- the error shows up in the Configuración section.
   local cfg = config.resolve(user) or config.defaults
 
   check_pandoc(cfg)
@@ -70,7 +70,7 @@ function M.check()
 
   vim.health.start('Configuración')
   for _, entry in ipairs(config.lint(user)) do
-    vim.health[entry.level](entry.msg) -- los niveles de lint son los de vim.health
+    vim.health[entry.level](entry.msg) -- lint levels are vim.health's
   end
 end
 

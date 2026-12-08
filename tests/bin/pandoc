@@ -1,21 +1,21 @@
 #!/bin/sh
-# tests/bin/pandoc — pandoc falso para los tests de job.lua.
-# Contrato en la cabecera de tests/unit/test_fake_pandoc.lua.
+# tests/bin/pandoc — fake pandoc for the tests.
+# Contract in the header of tests/unit/test_fake_pandoc.lua.
 
 set -eu
 
-# Fixtures relativos al script, no al cwd (job lanza en la carpeta del documento).
+# Fixtures relative to the script, not to cwd (job runs in the document folder).
 fix="$(dirname "$0")/../fixtures"
 
-# 0. --version: lo pide :checkhealth. Antes que nada.
+# 0. --version: :checkhealth asks for it. Before anything else.
 if [ "${1:-}" = "--version" ]; then
   echo "pandoc 0.0-falso"
   exit 0
 fi
 
-# 0b. --list-output-formats (7.2): cuenta la llamada, imprime el fixture de
-#     formatos y sale con FAKE_PANDOC_CODE. Con código distinto de 0, sin
-#     stdout y con un mensaje en stderr.
+# 0b. --list-output-formats (7.2): counts the call, prints the formats
+#     fixture and exits with FAKE_PANDOC_CODE. With a non-zero code, no
+#     stdout and a message on stderr.
 if [ "${1:-}" = "--list-output-formats" ]; then
   if [ -n "${FAKE_PANDOC_COUNT:-}" ]; then
     echo x >> "$FAKE_PANDOC_COUNT"
@@ -29,23 +29,23 @@ if [ "${1:-}" = "--list-output-formats" ]; then
   exit 0
 fi
 
-# 1. Volcar cwd y argumentos, uno por línea.
+# 1. Dump cwd and arguments, one per line.
 if [ -n "${FAKE_PANDOC_ARGV:-}" ]; then
   printf '%s\n' "$PWD" "$@" > "$FAKE_PANDOC_ARGV"
 fi
 
-# 2. Copiar el fixture a stderr (antes de dormir: un timeout también lo trae).
+# 2. Copy the fixture to stderr (before sleeping: a timeout brings it too).
 if [ -n "${FAKE_PANDOC_STDERR:-}" ]; then
   cat "$fix/$FAKE_PANDOC_STDERR" >&2
 fi
 
-# 2b. Copiar el fixture a stdout (modo buffer; también antes de dormir).
+# 2b. Copy the fixture to stdout (buffer mode; also before sleeping).
 if [ -n "${FAKE_PANDOC_STDOUT:-}" ]; then
   cat "$fix/$FAKE_PANDOC_STDOUT"
 fi
 
-# 2c. Copiar el fixture de log a la ruta de --log= (siempre, salga como salga:
-#     pandoc también escribe el log en un error de LaTeX).
+# 2c. Copy the log fixture to the --log= path (always, however it exits:
+#     pandoc also writes the log on a LaTeX error).
 if [ -n "${FAKE_PANDOC_LOG:-}" ]; then
   for a in "$@"; do
     case "$a" in
@@ -54,7 +54,7 @@ if [ -n "${FAKE_PANDOC_LOG:-}" ]; then
   done
 fi
 
-# 3. Si va a salir bien, crear el fichero de --output.
+# 3. If it is going to succeed, create the --output file.
 code="${FAKE_PANDOC_CODE:-0}"
 if [ "$code" -eq 0 ]; then
   for a in "$@"; do
@@ -64,7 +64,7 @@ if [ "$code" -eq 0 ]; then
   done
 fi
 
-# 4. Dormir con exec: el proceso pasa a ser sleep y kill le llega directo.
+# 4. Sleep with exec: the process becomes sleep and kill reaches it directly.
 if [ -n "${FAKE_PANDOC_SLEEP:-}" ]; then
   exec sleep "$FAKE_PANDOC_SLEEP"
 fi

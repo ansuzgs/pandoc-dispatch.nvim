@@ -9,7 +9,7 @@ end, {
   nargs = '*',
   desc = 'pandoc-dispatch: exportar con pandoc',
   complete = function(arglead, cmdline, _)
-    -- Solo completamos la primera palabra despues del comando
+    -- Only the first word after the command is completed
     local words = vim.split(cmdline, '%s+', { trimempty = true })
     local completing_first = #words == 1 or (#words == 2 and arglead ~= '')
 
@@ -22,7 +22,7 @@ end, {
   end,
 })
 
--- <Plug>
+-- <Plug> mappings (no default keys: see :help pandoc-dispatch-usage)
 vim.keymap.set('n', '<Plug>(PandocDispatch)', function()
   require('pandoc_dispatch').open()
 end, { desc = 'pandoc-dispatch: abrir el menu' })

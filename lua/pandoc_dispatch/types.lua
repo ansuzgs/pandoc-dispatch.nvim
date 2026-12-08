@@ -52,4 +52,16 @@
 ---@field toggles? table<string, boolean> -- run (copia)
 ---@field msg? string                 -- warn
 
+---@class pd.MenuOpts                 -- argumento de ui.open
+---@field catalog { targets: pd.Target[], toggles: pd.Toggle[] }
+---@field applies fun(toggle: pd.Toggle, writer: string): boolean
+---@field toggles? table<string, boolean>
+---@field on_action fun(action: pd.MenuAction)
+
+---@class pd.Menu                     -- lo que devuelve ui.open
+---@field buf integer
+---@field win integer
+---@field state fun(): pd.MenuState
+---@field close fun()
+
 return {}

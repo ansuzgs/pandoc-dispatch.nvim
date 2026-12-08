@@ -22,6 +22,22 @@
 --       = _request_for + argv.build con el catálogo de targets.lua.
 --   I8  cmd[1] es _config.cmd; el resto del argv no cambia.
 --   I9  Los errores de _request_for y de argv.build se devuelven tal cual.
+--
+-- Paso 5c: lanzar el proceso desde M.run(target_id).
+--
+--   I10 M.run exporta el buffer ACTUAL: _command_for + job.run con el cwd
+--       del comando y _config.timeout. Expone M._running (buf → handle).
+--   I11 Mientras dura, M._running[buf] tiene el handle; al terminar (bien,
+--       mal o por timeout) se quita.
+--   I12 Si ya hay una exportación en ese buffer → vim.notify WARN que
+--       menciona "curso", y no lanza otra.
+--   I13 Error de _command_for → vim.notify ERROR con el prefijo
+--       'pandoc-dispatch: ' y el mensaje; no lanza nada.
+--   I14 Ejecutable inexistente → vim.notify ERROR que menciona checkhealth;
+--       M._running queda vacío.
+--
+-- Los tests de 5c usan el pandoc falso: _config.cmd apunta a tests/bin/pandoc
+-- y sus variables se ponen con vim.env (los procesos hijos heredan el entorno).
 
 local pd = require('pandoc_dispatch')
 
@@ -255,6 +271,166 @@ suite.test_5b_06_error_de_build_tal_cual = function(t)
   t.eq(c, nil, 'se esperaba un error, no un comando')
   t.ok(type(err) == 'string' and err:find('epub'),
     'el error de argv.build debería mencionar epub; fue: ' .. tostring(err))
+end
+
+-- 5c ---------------------------------------------------------------------------
+
+local WAIT_MS = 3000
+
+-- Ejecuta body(notes) con el pandoc falso configurado, las variables de env
+-- puestas y vim.notify capturado en notes. Lo restaura TODO aunque body
+-- falle, para no contaminar los tests que vienen detrás.
+local function with_fake(t, env, body)
+  local saved = { cmd = pd._config.cmd, timeout = pd._config.timeout, notify = vim.notify }
+  local notes = {}
+  pd._config.cmd = t.root .. '/tests/bin/pandoc'
+  for k, v in pairs(env or {}) do
+    vim.env[k] = v
+  end
+  ---@diagnostic disable-next-line: duplicate-set-field (sustituirlo es el objetivo)
+  vim.notify = function(msg, level)
+    notes[#notes + 1] = { msg = msg, level = level }
+  end
+
+  local ok, e = pcall(body, notes)
+
+  vim.notify = saved.notify
+  pd._config.cmd = saved.cmd
+  pd._config.timeout = saved.timeout
+  for k in pairs(env or {}) do
+    vim.env[k] = nil
+  end
+  for buf, handle in pairs(pd._running or {}) do -- no dejar procesos vivos
+    handle:kill(9)
+    pd._running[buf] = nil
+  end
+  if not ok then
+    error(e, 0) -- 0: el mensaje ya trae su posición
+  end
+end
+
+-- Primera nota con ese nivel cuyo texto contiene pattern (texto literal).
+local function find_note(notes, level, pattern)
+  for _, n in ipairs(notes) do
+    if n.level == level and n.msg:find(pattern, 1, true) then
+      return n
+    end
+  end
+  return nil
+end
+
+local function show(notes)
+  return vim.inspect(notes, { newline = ' ', indent = '' })
+end
+
+local function wait_free(buf)
+  return vim.wait(WAIT_MS, function() return pd._running[buf] == nil end, 10)
+end
+
+-- I10, I11 -----------------------------------------------------------------------
+suite.test_5c_01_registra_el_handle_y_lo_quita_al_terminar = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  vim.api.nvim_set_current_buf(buf)
+
+  with_fake(t, { FAKE_PANDOC_SLEEP = '0.3' }, function()
+    pd.run('html')
+    t.ok(pd._running and pd._running[buf], 'M._running[buf] debe tener el handle mientras dura')
+    t.ok(wait_free(buf), 'M._running[buf] no se quitó al terminar')
+  end)
+  cleanup(buf, dir)
+end
+
+-- I10 ---------------------------------------------------------------------------
+suite.test_5c_02_el_proceso_recibe_cwd_y_argv = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  vim.api.nvim_set_current_buf(buf)
+  local dump = dir .. '/argv.txt'
+
+  with_fake(t, { FAKE_PANDOC_ARGV = dump }, function()
+    pd.run('html')
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+
+  local got = vim.fn.readfile(dump)
+  got[1] = vim.uv.fs_realpath(got[1])
+  local expected = { vim.uv.fs_realpath(dir), '--from=markdown', '--to=html', '--output=notas.html', '--', 'notas.md' }
+  cleanup(buf, dir)
+  t.eq(got, expected)
+end
+
+-- I12 ---------------------------------------------------------------------------
+suite.test_5c_03_segunda_exportacion_rechazada = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  vim.api.nvim_set_current_buf(buf)
+
+  with_fake(t, { FAKE_PANDOC_SLEEP = '5' }, function(notes)
+    pd.run('html')
+    local first = pd._running[buf]
+    pd.run('html')
+
+    t.ok(find_note(notes, vim.log.levels.WARN, 'curso'),
+      'se esperaba un WARN que mencione "curso"; avisos: ' .. show(notes))
+    t.ok(pd._running[buf] == first, 'la segunda llamada no debe sustituir el handle')
+  end)
+  cleanup(buf, dir)
+end
+
+-- I13 ---------------------------------------------------------------------------
+suite.test_5c_04_error_de_command_for_se_notifica = function(t)
+  local buf = vim.api.nvim_create_buf(true, false) -- sin nombre
+  vim.api.nvim_set_current_buf(buf)
+
+  with_fake(t, {}, function(notes)
+    pd.run('html')
+    local _, expected = pd._command_for(buf, 'html')
+    t.ok(find_note(notes, vim.log.levels.ERROR, 'pandoc-dispatch: ' .. expected),
+      'se esperaba un ERROR "pandoc-dispatch: ' .. expected .. '"; avisos: ' .. show(notes))
+    t.eq(pd._running[buf], nil, 'no debe registrar nada')
+  end)
+  cleanup(buf)
+end
+
+-- I14 ---------------------------------------------------------------------------
+suite.test_5c_05_ejecutable_inexistente = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  vim.api.nvim_set_current_buf(buf)
+
+  with_fake(t, {}, function(notes)
+    pd._config.cmd = '/no/existe/pandoc' -- with_fake lo restaura
+    pd.run('html')
+    t.ok(find_note(notes, vim.log.levels.ERROR, 'checkhealth'),
+      'se esperaba un ERROR que mencione checkhealth; avisos: ' .. show(notes))
+    t.eq(next(pd._running), nil, 'M._running debe quedar vacío')
+  end)
+  cleanup(buf, dir)
+end
+
+-- I10 ---------------------------------------------------------------------------
+suite.test_5c_06_timeout_de_config_llega_al_job = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  vim.api.nvim_set_current_buf(buf)
+
+  with_fake(t, { FAKE_PANDOC_SLEEP = '5' }, function()
+    pd._config.timeout = 200 -- with_fake lo restaura
+    local t0 = vim.uv.hrtime()
+    pd.run('html')
+    t.ok(wait_free(buf), 'no terminó: ¿se pasa _config.timeout a job.run?')
+    local secs = (vim.uv.hrtime() - t0) / 1e9
+    t.ok(secs < 1, ('con timeout de 200 ms tardó %.1f s'):format(secs))
+  end)
+  cleanup(buf, dir)
+end
+
+-- I11 ---------------------------------------------------------------------------
+suite.test_5c_07_un_error_de_pandoc_tambien_libera = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  vim.api.nvim_set_current_buf(buf)
+
+  with_fake(t, { FAKE_PANDOC_CODE = '43', FAKE_PANDOC_STDERR = 'stderr/pdf_latex_43.txt' }, function()
+    pd.run('html')
+    t.ok(wait_free(buf), 'tras un error, M._running[buf] debe quedar libre')
+  end)
+  cleanup(buf, dir)
 end
 
 return suite

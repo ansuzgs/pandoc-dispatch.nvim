@@ -72,7 +72,61 @@ end
 function M.open() not_implemented('menu') end
 function M.repeat_last() not_implemented('repetir') end
 function M.cancel() not_implemented('cancelar') end
-function M.run(target) not_implemented('exportar a ' .. tostring(target)) end
+-- Exportaciones en curso: buf → handle de job. Una por buffer.
+-- M._running es la MISMA tabla, expuesta para los tests (y para cancel).
+local running = {}
+M._running = running
+
+local function notify(msg, level)
+  vim.notify('pandoc-dispatch: ' .. msg, level)
+end
+
+-- Final de una exportación. Provisional: en 5d/5e, progreso, diagnose,
+-- quickfix y abrir el resultado.
+---@param buf integer
+---@param target_id string
+---@param c pd.Command
+---@param res vim.SystemCompleted
+local function finish(buf, target_id, c, res) ---@diagnostic disable-line: unused-local
+  notify(('%s terminado (código %d)'):format(target_id, res.code), vim.log.levels.INFO)
+end
+
+-- 5c: exporta el buffer actual a target_id en segundo plano.
+---@param target_id string
+function M.run(target_id)
+  -- Se fija aquí: cuando pandoc termine, el usuario puede estar en otro buffer.
+  local buf = vim.api.nvim_get_current_buf()
+
+  if running[buf] then
+    notify('ya hay una exportación en curso en este buffer (:PandocDispatch cancel)',
+      vim.log.levels.WARN)
+    return
+  end
+
+  local c, err = M._command_for(buf, target_id)
+  if not c then
+    notify(err, vim.log.levels.ERROR)
+    return
+  end
+
+  local handle, job_err = require('pandoc_dispatch.job').run(
+    c.cmd,
+    { cwd = c.cwd, timeout = M._config.timeout },
+    function(res)
+      running[buf] = nil -- SIEMPRE y lo primero: bien, mal, timeout o cancelado
+      finish(buf, target_id, c, res)
+    end
+  )
+  if not handle then
+    -- job_err trae el detalle técnico (ENOENT…); el usuario necesita saber qué hacer.
+    notify(('pandoc no encontrado: %s (mira :checkhealth pandoc_dispatch)'):format(c.cmd[1]),
+      vim.log.levels.ERROR)
+    vim.api.nvim_echo({ { job_err or '' } }, true, {}) -- detalle en :messages
+    return
+  end
+
+  running[buf] = handle
+end
 
 -- Tabla de despacho
 local subcommands = {

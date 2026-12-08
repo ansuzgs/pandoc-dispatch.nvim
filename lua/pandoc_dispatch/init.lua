@@ -263,9 +263,9 @@ end
 -- 4.6: pandoc's stdout to a buffer 'pandoc://<target>/<document>'.
 -- A fixed name: exporting again finds the same buffer (B6).
 ---@param target_id string
----@param input string ruta del documento
+---@param input string path of the document
 ---@param stdout string
----@param targets pd.Target[] los de la configuración (destinos del usuario incluidos)
+---@param targets pd.Target[] the configured ones (user targets included)
 local function show_output(target_id, input, stdout, targets)
   local name = ('pandoc://%s/%s'):format(target_id, input)
   local out = vim.fn.bufnr(name) -- -1 if it does not exist
@@ -315,10 +315,10 @@ end
 ---@param target_id string
 ---@param c pd.Command
 ---@param res vim.SystemCompleted
----@param input string ruta del documento, capturada al lanzar
----@param open boolean abrir el resultado si sale bien (lo decide M.run)
----@param cfg pd.Config la de cuando se lanzó
----@param log_path string el --log= de esta exportación
+---@param input string path of the document, captured at start
+---@param open boolean open the result on success (M.run decides)
+---@param cfg pd.Config the one in force when it started
+---@param log_path string the --log= of this export
 local function finish(buf, target_id, c, res, input, open, cfg, log_path)
   local d = require('pandoc_dispatch.diagnose').parse(res, take_log(log_path))
   -- Cancelled is 'failed' too: 'cancel' is a REQUEST to cancel, not an end.

@@ -449,7 +449,7 @@ local function with_fake(t, env, body)
   for k, v in pairs(env or {}) do
     vim.env[k] = v
   end
-  ---@diagnostic disable-next-line: duplicate-set-field (sustituirlo es el objetivo)
+  ---@diagnostic disable-next-line: duplicate-set-field (replacing it is the point)
   vim.notify = function(msg, level)
     notes[#notes + 1] = { msg = msg, level = level }
   end

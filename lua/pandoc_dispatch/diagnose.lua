@@ -153,8 +153,8 @@ local EXPORT_TEX = 'exporta a LaTeX (tecla l) con los mismos conmutadores para v
 -- D13: from the main line of a LaTeX error to what the user can do.
 -- Returns the actions (the generic one always last) and a summary more
 -- useful than 'error de LaTeX', or nil if the error is not a known one.
----@param text string la línea principal, sin '! '
----@param ls string[] las líneas ya limpias (para buscar 'l.N')
+---@param text string the main line, without '! '
+---@param ls string[] the lines, already cleaned (to look for 'l.N')
 ---@return string[] actions
 ---@return string|nil summary
 local function tex_actions(text, ls)
@@ -245,7 +245,7 @@ local function attach_positions(items, log)
 end
 
 ---@param res { code: integer, signal: integer, stderr?: string }
----@param log? table[] entradas del log JSON de pandoc, ya decodificadas
+---@param log? table[] entries of pandoc's JSON log, already decoded
 ---@return pd.Diagnosis
 function M.parse(res, log)
   local ls = lines(res.stderr)

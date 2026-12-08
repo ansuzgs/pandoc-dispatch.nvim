@@ -3,14 +3,14 @@
 --
 --   vim.g.pandoc_dispatch = {
 --     cmd = 'pandoc', pdf_engine = 'xelatex', timeout = 120000, open = true,
--- add / remove
+--     readers = { quarto = 'markdown', org = false },   -- add / remove
 --     targets = {
--- change fields
+--       html = { key = 'w' },                          -- change fields
 --       epub = { key = 'e', label = 'EPUB', writer = 'epub3', ext = 'epub',
--- new
--- remove
+--                binary = true, implicit_standalone = true },  -- new
+--       docx = false,                                  -- remove
 --     },
--- same rules
+--     toggles = { citeproc = { key = 'b' } },          -- same rules
 --   }
 --
 -- M.defaults            default values (cmd, pdf_engine, timeout, open,

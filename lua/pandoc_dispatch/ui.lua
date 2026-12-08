@@ -6,9 +6,9 @@
 -- open(opts) → menu
 --   opts = {
 --     catalog   = { targets, toggles },        -- targets.lua
--- for render (R8)
--- initial toggles
--- run / repeat / other
+--     applies   = function(toggle, writer, target), -- for render (R8)
+--     toggles   = { [id] = boolean } | nil,    -- initial toggles
+--     on_action = function(action),            -- run / repeat / other
 --   }
 --   menu = { buf, win, state = function() → pd.MenuState, close = function() }
 --

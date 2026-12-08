@@ -9,6 +9,12 @@ M._config = {
   open = true,            -- abrir el resultado si M.run no recibe modo
 }
 
+-- 5.1: lo último que se exportó en cada buffer: buf → { target, mode, toggles }.
+-- Arriba del todo: M.open, M.run y M.repeat_last la usan. Sin limpieza al
+-- cerrar buffers: Neovim no reutiliza sus números.
+local last = {}
+M._last = last -- la MISMA tabla, para los tests
+
 -- 5a: petición (pd.Request) a partir de un buffer.
 -- 4.5: opts = { mode = 'file'|'buffer', toggles } (por defecto file y {}).
 ---@param buf integer
@@ -81,7 +87,9 @@ function M.open()
   require('pandoc_dispatch.ui').open({
     catalog = require('pandoc_dispatch.targets'),
     applies = require('pandoc_dispatch.argv').applies,
-    toggles = {}, -- recordar los de la última vez: fase 5
+    -- S2: el menú abre con los conmutadores de la última exportación.
+    -- ui (fsm.initial) hace su propia copia: lo guardado no cambia.
+    toggles = (last[vim.api.nvim_get_current_buf()] or {}).toggles or {},
     on_action = function(action)
       if action.kind == 'run' then
         M.run(action.target, { mode = action.mode, toggles = action.toggles })
@@ -93,7 +101,6 @@ function M.open()
     end,
   })
 end
-function M.repeat_last() not_implemented('repetir') end
 -- Exportaciones en curso: buf → handle de job. Una por buffer.
 -- M._running es la MISMA tabla, expuesta para los tests (y para cancel).
 local running = {}
@@ -248,8 +255,11 @@ function M.run(target_id, opts)
     return
   end
 
+  -- S3: sin conmutadores explícitos, los de la última exportación del buffer.
+  local toggles = opts.toggles or (last[buf] or {}).toggles or {}
+
   local argv_mode = opts.mode == 'buffer' and 'buffer' or 'file'
-  local c, err = M._command_for(buf, target_id, { mode = argv_mode, toggles = opts.toggles })
+  local c, err = M._command_for(buf, target_id, { mode = argv_mode, toggles = toggles })
   if not c then
     notify(err, vim.log.levels.ERROR)
     return
@@ -272,8 +282,22 @@ function M.run(target_id, opts)
   end
 
   running[buf] = handle
+  -- S1: solo aquí, cuando el proceso ya arrancó. opts.mode tal cual (nil
+  -- incluido): repetir un 'run html' sigue respetando _config.open.
+  last[buf] = { target = target_id, mode = opts.mode, toggles = vim.deepcopy(toggles) }
   -- Solo ahora: si no arrancó, un 'running' se quedaría para siempre.
   progress(buf, target_id, 'running', 'exportando…')
+end
+
+-- 5.1: repite la última exportación del buffer actual sin abrir el menú.
+-- (:PandocDispatch repeat, <Plug>(PandocDispatchRepeat) y el '.' del menú.)
+function M.repeat_last()
+  local l = last[vim.api.nvim_get_current_buf()]
+  if not l then
+    notify('no hay ninguna exportación anterior en este buffer (:PandocDispatch)', vim.log.levels.INFO)
+    return
+  end
+  M.run(l.target, { mode = l.mode, toggles = l.toggles })
 end
 
 -- 5f: cancela la exportación del buffer actual.

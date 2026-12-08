@@ -105,6 +105,22 @@
 --       se abre otra ventana. El foco se queda en el documento.
 --   B6  Exportar otra vez reutiliza el buffer y reemplaza su contenido.
 --   B7  Error o cancelación: ni buffer ni ventana (la quickfix, como en file).
+--
+-- Paso 5.1: estado por buffer y repeat_last.
+--
+--   S1  Cuando M.run LANZA el proceso guarda M._last[buf] = { target, mode,
+--       toggles }. Si no llega a lanzarse (en curso, modo inválido, error de
+--       argv, pandoc no encontrado) no se guarda nada.
+--   S2  M.open abre el menú con los conmutadores guardados del buffer ({} si no
+--       hay).
+--   S3  M.run sin opts.toggles usa los conmutadores guardados del buffer.
+--   S4  M.repeat_last() = M.run(target, { mode, toggles }) con lo guardado
+--       del buffer ACTUAL, sin abrir el menú.
+--   S5  Sin nada guardado → vim.notify INFO "no hay ninguna exportación
+--       anterior…", y ningún proceso.
+--   S6  Lo guardado es una COPIA: modificar después la tabla de conmutadores
+--       que se pasó no lo cambia.
+--   S7  Cada buffer tiene lo suyo.
 
 local pd = require('pandoc_dispatch')
 
@@ -1416,6 +1432,222 @@ suite.test_46_10_menu_a_buffer = function(t)
   cleanup(buf, dir)
 
   t.eq(lines, { '# Hola', '', 'Párrafo con tilde.' })
+end
+
+-- 5.1 --------------------------------------------------------------------------
+
+-- Argv que recibió el pandoc falso (nil si no se lanzó), y lo borra para la
+-- siguiente exportación.
+local function take_argv(dump)
+  if vim.fn.filereadable(dump) == 0 then
+    return nil
+  end
+  local argv = vim.fn.readfile(dump)
+  vim.fn.delete(dump)
+  return argv
+end
+
+-- Menú abierto (el primer flotante) y sus líneas.
+local function menu_lines()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_config(win).relative ~= '' then
+      return vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false)
+    end
+  end
+  return nil
+end
+
+-- S1 ---------------------------------------------------------------------------
+suite.test_51_01_guarda_lo_lanzado = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  run45(t, buf, 'html', { mode = 'file', toggles = { toc = true } }, false)
+  local got = pd._last and vim.deepcopy(pd._last[buf])
+  cleanup(buf, dir)
+
+  t.ok(type(pd._last) == 'table', 'init.lua debe exponer M._last')
+  t.eq(got, { target = 'html', mode = 'file', toggles = { toc = true } })
+end
+
+suite.test_51_02_no_guarda_lo_que_no_se_lanza = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local got = {}
+  with_fake(t, { FAKE_PANDOC_SLEEP = '5' }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'raro' }) -- modo inválido
+    got.raro = pd._last and pd._last[buf]
+    pd.run('pdf', { mode = 'buffer' }) -- error de argv (binario)
+    got.binario = pd._last and pd._last[buf]
+    pd.run('html', { mode = 'file' }) -- este sí
+    pd.run('md', { mode = 'buffer' }) -- rechazado: ya hay una en curso
+    got.en_curso = pd._last and vim.deepcopy(pd._last[buf])
+  end)
+  cleanup(buf, dir)
+
+  t.eq(got, { en_curso = { target = 'html', mode = 'file', toggles = {} } },
+    'solo debe guardarse la exportación que se lanzó')
+end
+
+suite.test_51_03_pandoc_no_encontrado_no_guarda = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local got
+  with_fake(t, {}, function()
+    pd._config.cmd = '/no/existe/pandoc' -- with_fake lo restaura
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'file' })
+    got = pd._last and pd._last[buf]
+  end)
+  cleanup(buf, dir)
+  t.eq(got, nil)
+end
+
+-- S3 ---------------------------------------------------------------------------
+suite.test_51_04_sin_toggles_usa_los_guardados = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  run45(t, buf, 'html', { mode = 'file', toggles = { toc = true } }, false)
+  local _, _, argv = run45(t, buf, 'html', nil, false)
+  cleanup(buf, dir)
+
+  t.ok(vim.tbl_contains(argv or {}, '--toc'),
+    'run sin conmutadores debe usar los guardados: ' .. vim.inspect(argv))
+end
+
+-- S6 ---------------------------------------------------------------------------
+suite.test_51_05_guarda_una_copia = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local toggles = { toc = true }
+  run45(t, buf, 'html', { mode = 'file', toggles = toggles }, false)
+  toggles.toc = false
+  toggles.citeproc = true
+  local got = pd._last and vim.deepcopy(pd._last[buf].toggles)
+  cleanup(buf, dir)
+
+  t.eq(got, { toc = true })
+end
+
+-- S4 ---------------------------------------------------------------------------
+suite.test_51_06_repeat_last_relanza_lo_mismo = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local dump = dir .. '/argv.txt'
+  local first, second
+  with_fake(t, { FAKE_PANDOC_ARGV = dump }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'file', toggles = { toc = true } })
+    t.ok(wait_free(buf), 'la primera exportación no terminó')
+    first = take_argv(dump)
+    pd.repeat_last()
+    t.ok(wait_free(buf), 'la repetición no terminó')
+    second = take_argv(dump)
+  end)
+  cleanup(buf, dir)
+
+  t.ok(first, 'la primera exportación no llegó a pandoc')
+  t.eq(second, first, 'repeat_last debe lanzar exactamente el mismo comando')
+end
+
+suite.test_51_07_repeat_last_respeta_el_modo = function(t)
+  reset_out()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  with_fake(t, HTML_OUT, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'buffer' })
+    t.ok(wait_free(buf), 'la primera exportación no terminó')
+    reset_out() -- borrar el buffer de salida: la repetición debe crearlo otra vez
+    vim.api.nvim_set_current_buf(buf)
+    pd.repeat_last()
+    t.ok(wait_free(buf), 'la repetición no terminó')
+  end)
+  local out = out_buf('html', buf)
+  reset_out()
+  cleanup(buf, dir)
+
+  t.ok(out, 'repetir una exportación a buffer debe volver a llenar el buffer')
+end
+
+-- S5 ---------------------------------------------------------------------------
+suite.test_51_08_repeat_sin_nada_guardado = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local dump = dir .. '/argv.txt'
+  local running
+  with_fake(t, { FAKE_PANDOC_ARGV = dump }, function(notes)
+    vim.api.nvim_set_current_buf(buf)
+    pd.repeat_last()
+    running = pd._running[buf]
+    t.ok(find_note(notes, vim.log.levels.INFO, 'no hay ninguna exportación anterior'),
+      'se esperaba un INFO: ' .. show(notes))
+  end)
+  local argv = take_argv(dump)
+  cleanup(buf, dir)
+
+  t.eq({ running, argv }, { nil, nil }, 'no debe lanzarse nada')
+end
+
+-- S7 ---------------------------------------------------------------------------
+suite.test_51_09_cada_buffer_lo_suyo = function(t)
+  local a, _, dir_a = file_buffer('a.md', { '# A' }, 'markdown')
+  local b, _, dir_b = file_buffer('b.md', { '# B' }, 'markdown')
+  run45(t, a, 'html', { mode = 'file' }, false)
+  local launched
+  with_fake(t, {}, function(notes)
+    vim.api.nvim_set_current_buf(b)
+    pd.repeat_last()
+    launched = pd._running[a] ~= nil or pd._running[b] ~= nil
+    t.ok(find_note(notes, vim.log.levels.INFO, 'no hay ninguna exportación anterior'),
+      'en b no se exportó nada: ' .. show(notes))
+  end)
+  cleanup(a, dir_a)
+  cleanup(b, dir_b)
+
+  t.eq(launched, false, 'repetir en b no debe lanzar lo de a')
+end
+
+-- S2 ---------------------------------------------------------------------------
+suite.test_51_10_menu_abre_con_los_guardados = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  run45(t, buf, 'html', { mode = 'file', toggles = { toc = true } }, false)
+  vim.api.nvim_set_current_buf(buf)
+  pd.open()
+  local lines = menu_lines()
+  if lines then
+    feed('q')
+  end
+  cleanup(buf, dir)
+
+  t.eq(lines and lines[3], '   t  [x] Tabla de contenidos')
+end
+
+-- De punta a punta: menú y después :PandocDispatch repeat / el '.' del menú ----
+suite.test_51_11_menu_y_luego_repetir = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local dump = dir .. '/argv.txt'
+  local by_cmd, by_dot
+  with_fake(t, { FAKE_PANDOC_ARGV = dump }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.open()
+    feed('-')
+    feed('t')
+    feed('h')
+    feed('f')
+    t.ok(wait_free(buf), 'la exportación del menú no terminó')
+    take_argv(dump)
+
+    pd.command({ 'repeat' })
+    t.ok(wait_free(buf), 'repeat no terminó')
+    by_cmd = take_argv(dump)
+
+    pd.open()
+    feed('.')
+    t.ok(wait_free(buf), "el '.' no terminó")
+    by_dot = take_argv(dump)
+  end)
+  cleanup(buf, dir)
+
+  -- Lista con nombres y no { repeat_cmd = by_cmd, … }: con valores nil, esa
+  -- tabla quedaría vacía y el bucle no comprobaría nada.
+  for _, case in ipairs({ { 'repeat', by_cmd }, { 'punto', by_dot } }) do
+    local name, argv = case[1], case[2]
+    t.ok(vim.tbl_contains(argv or {}, '--toc') and vim.tbl_contains(argv or {}, '--to=html'),
+      name .. ': debía repetirse html con --toc: ' .. vim.inspect(argv))
+  end
 end
 
 return suite

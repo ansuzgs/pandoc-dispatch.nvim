@@ -43,13 +43,13 @@ pandoc, `.` repeats the last export, `?` shows what each key does.
 With `vim.pack` (Neovim 0.12):
 
 ```lua
-vim.pack.add({ 'https://codeberg.org/USER/pandoc-dispatch.nvim' })
+vim.pack.add({ 'https://github.com/USER/pandoc-dispatch.nvim' })
 ```
 
 With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
-{ url = 'https://codeberg.org/USER/pandoc-dispatch.nvim' }
+{ 'USER/pandoc-dispatch.nvim' }
 ```
 
 The plugin defines no key mappings. For example:
@@ -105,3 +105,15 @@ To try another document: `make dev DOC=dev/ejemplo.org`.
 The pure modules (`argv`, `targets`, `diagnose`, `fsm`, `render`,
 `defaults`, `formats`) have no access to `vim` and are tested in isolation;
 the rest (`job`, `ui`, `init`, `config`, `health`) is the shell around them.
+[docs/](docs/README.md) explains how it all fits together.
+
+## Contributing
+
+Bug reports and pull requests are welcome. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) first; it links to the internals
+documentation and the coding style. This project follows a
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+[MIT](LICENSE)

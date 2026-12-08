@@ -15,3 +15,8 @@ indent_style = tab
 
 [*.md]
 trim_trailing_whitespace = false
+
+# Real pandoc output: trailing spaces and missing final newlines are data.
+[tests/fixtures/**]
+trim_trailing_whitespace = false
+insert_final_newline = false

@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose a new feature or a change in behaviour.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The plugin aims to stay small: one menu on top of pandoc's own features.
+        Describing the use case helps decide whether it belongs here, in a pandoc
+        defaults file, or in your own configuration.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Use case
+      description: What are you trying to do, and why is it hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How you imagine it working (keys, options, messages).
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Workarounds you tried, for example a defaults file or a user target.

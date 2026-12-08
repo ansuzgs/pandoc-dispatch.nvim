@@ -1,0 +1,62 @@
+name: Bug report
+description: Something does not work as the manual says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please check `:help pandoc-dispatch-limitations` first.
+        If the same export also fails from a terminal, the problem may be in pandoc or LaTeX;
+        a report is still welcome if the plugin's message did not help.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The smallest document and the keys or command you used.
+      placeholder: |
+        1. nvim --clean -u minimal.lua doc.md
+        2. :PandocDispatch, then h f
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Quickfix list and messages
+      description: The quickfix list (`:copen`) and anything relevant in `:messages`.
+      render: text
+  - type: textarea
+    id: health
+    attributes:
+      label: ":checkhealth pandoc_dispatch"
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: nvim
+    attributes:
+      label: Neovim version
+      description: First line of `nvim --version`.
+      placeholder: NVIM v0.12.2
+    validations:
+      required: true
+  - type: input
+    id: pandoc
+    attributes:
+      label: pandoc version
+      description: First line of `pandoc --version`.
+      placeholder: pandoc 3.7.0.2
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Fedora 43

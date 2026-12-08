@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Until 1.0.0, a minor version may change the configuration in incompatible
+ways; such changes are listed under **Changed** and explained.
+
+## [Unreleased]
+
+## [0.1.0] - not released yet
+
+First public version.
+
+### Added
+
+- Floating export menu, `:PandocDispatch` and `<Plug>(PandocDispatch)`:
+  toggles (standalone, table of contents, numbered sections, citeproc),
+  targets (HTML, PDF, docx, GFM, LaTeX) and modes (to a file, to a file and
+  open it, to a buffer).
+- `x` in the menu: any output format of the installed pandoc.
+- `?` in the menu: a help screen with every key, flag, writer and extension.
+- Background exports with progress messages, one per buffer, cancellable
+  with `:PandocDispatch cancel`.
+- `:PandocDispatch repeat`, `<Plug>(PandocDispatchRepeat)` and `.` in the
+  menu: repeat the last export of the buffer.
+- Errors and warnings in the quickfix list, with exact positions from
+  pandoc's JSON log; foreign quickfix lists are never replaced.
+- LaTeX diagnoses with actions: missing packages and babel languages, the
+  `.tex` line of an undefined command, and the `latex` target to inspect
+  the intermediate `.tex`.
+- Configuration through `vim.g.pandoc_dispatch`, without `setup()`: user
+  targets and toggles, readers per filetype, PDF engine, timeout.
+- pandoc defaults files per target (`defaults`), with citeproc detection.
+- `:checkhealth pandoc_dispatch`: pandoc, its output formats, the PDF engine
+  and the configuration (unknown keys, duplicated and reserved keys).
+- Vim help file `:help pandoc-dispatch`.
+
+[Unreleased]: https://github.com/USER/pandoc-dispatch.nvim/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/USER/pandoc-dispatch.nvim/releases/tag/v0.1.0

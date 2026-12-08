@@ -31,7 +31,8 @@ M._last = last -- la MISMA tabla, para los tests
 ---@param buf integer
 ---@param target_id string
 -- 5.2: opts.config, la configuración ya resuelta (si no, config.get()).
----@param opts? { mode?: string, toggles?: table<string, boolean>, config?: pd.Config }
+-- 6.1: opts.log, la ruta del log JSON que pandoc debe escribir.
+---@param opts? { mode?: string, toggles?: table<string, boolean>, config?: pd.Config, log?: string }
 ---@return pd.Request|nil
 ---@return string|nil err
 function M._request_for(buf, target_id, opts)
@@ -65,13 +66,14 @@ function M._request_for(buf, target_id, opts)
     toggles = vim.deepcopy(opts.toggles or {}),
     pdf_engine = cfg.pdf_engine,
     readers = cfg.readers,
+    log = opts.log,
   }
 end
 
 -- 5b: del buffer al comando listo para lanzar (sin lanzarlo).
 ---@param buf integer
 ---@param target_id string
----@param opts? { mode?: string, toggles?: table<string, boolean>, config?: pd.Config }
+---@param opts? { mode?: string, toggles?: table<string, boolean>, config?: pd.Config, log?: string }
 ---@return pd.Command|nil
 ---@return string|nil err
 function M._command_for(buf, target_id, opts)
@@ -84,7 +86,8 @@ function M._command_for(buf, target_id, opts)
     end
   end
 
-  local req, err = M._request_for(buf, target_id, { mode = opts.mode, toggles = opts.toggles, config = cfg })
+  local req, err = M._request_for(buf, target_id,
+    { mode = opts.mode, toggles = opts.toggles, config = cfg, log = opts.log })
   if not req then
     return nil, err
   end
@@ -204,6 +207,22 @@ local function show_output(target_id, input, stdout, targets)
   end
 end
 
+-- 6.1 (G2): lee el log JSON de pandoc y lo borra. nil si no existe o no es
+-- JSON: sin log solo se pierden las posiciones, nunca la exportación.
+---@param path string
+---@return table[]|nil
+local function take_log(path)
+  local f = io.open(path, 'rb')
+  if not f then
+    return nil -- p. ej. YAML mal formado u opción inválida: pandoc no lo escribe
+  end
+  local text = f:read('*a')
+  f:close()
+  os.remove(path)
+  local ok, log = pcall(vim.json.decode, text)
+  return ok and type(log) == 'table' and log or nil
+end
+
 -- Final de una exportación: progreso, quickfix y abrir el resultado.
 ---@param buf integer
 ---@param target_id string
@@ -212,8 +231,9 @@ end
 ---@param input string ruta del documento, capturada al lanzar
 ---@param open boolean abrir el resultado si sale bien (lo decide M.run)
 ---@param cfg pd.Config la de cuando se lanzó
-local function finish(buf, target_id, c, res, input, open, cfg)
-  local d = require('pandoc_dispatch.diagnose').parse(res)
+---@param log_path string el --log= de esta exportación
+local function finish(buf, target_id, c, res, input, open, cfg, log_path)
+  local d = require('pandoc_dispatch.diagnose').parse(res, take_log(log_path))
   -- Cancelado también es 'failed': 'cancel' es una PETICIÓN de cancelar, no un final.
   progress(buf, target_id, d.ok and 'success' or 'failed', d.summary)
 
@@ -226,7 +246,11 @@ local function finish(buf, target_id, c, res, input, open, cfg)
   local items = {}
   for _, item in ipairs(d.items) do
     items[#items + 1] = {
-      filename = item.type ~= '' and input or nil,
+      -- G3: source es relativo a la carpeta donde corrió pandoc.
+      filename = item.source and vim.fs.joinpath(c.cwd, item.source)
+        or (item.type ~= '' and input or nil),
+      lnum = item.lnum,
+      col = item.col,
       type = item.type,
       text = item.text,
     }
@@ -295,7 +319,10 @@ function M.run(target_id, opts)
   local toggles = opts.toggles or (last[buf] or {}).toggles or {}
 
   local argv_mode = opts.mode == 'buffer' and 'buffer' or 'file'
-  local c, err = M._command_for(buf, target_id, { mode = argv_mode, toggles = toggles, config = cfg })
+  -- G1: un log nuevo por exportación (dos a la vez en buffers distintos).
+  local log_path = vim.fn.tempname() .. '.json'
+  local c, err = M._command_for(buf, target_id,
+    { mode = argv_mode, toggles = toggles, config = cfg, log = log_path })
   if not c then
     notify(err, vim.log.levels.ERROR)
     return
@@ -306,7 +333,7 @@ function M.run(target_id, opts)
     { cwd = c.cwd, timeout = cfg.timeout },
     function(res)
       running[buf] = nil -- SIEMPRE y lo primero: bien, mal, timeout o cancelado
-      finish(buf, target_id, c, res, input, open, cfg)
+      finish(buf, target_id, c, res, input, open, cfg, log_path)
     end
   )
   if not handle then

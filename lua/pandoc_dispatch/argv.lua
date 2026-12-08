@@ -23,9 +23,10 @@
 --   R10 el argv acaba en '--', <entrada>.
 --   R11 mode distinto de 'file' o 'buffer' → error; path sin nombre de
 --       fichero (acaba en '/') → error; writer pdf sin pdf_engine → error.
+--   R12 req.log (ruta) → --log=<ruta> justo antes de '--'. Sin log, nada.
 --
 -- Orden canónico:
---   pandoc --from=… --to=… [--standalone] [flags] [--pdf-engine=…] [--output=…] -- entrada
+--   pandoc --from=… --to=… [--standalone] [flags] [--pdf-engine=…] [--output=…] [--log=…] -- entrada
 --
 -- build no modifica ninguno de sus argumentos.
 
@@ -154,6 +155,10 @@ function M.build(req, targets, toggles)
   if req.mode == 'file' then
     table.insert(cmd, '--output=' .. out_name)
     output = join(dir, out_name)
+  end
+  -- R12
+  if req.log then
+    table.insert(cmd, '--log=' .. req.log)
   end
   table.insert(cmd, '--')
   table.insert(cmd, name)

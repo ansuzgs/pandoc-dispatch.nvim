@@ -266,4 +266,19 @@ suite.test_29_applies_es_publica = function(t)
   }, { true, true, false })
 end
 
+-- R12 ---------------------------------------------------------------------------
+suite.test_30_log_justo_antes_del_separador = function(t)
+  local argv = t.load_pure('pandoc_dispatch.argv')
+  local catalog = t.load_pure('pandoc_dispatch.targets')
+  local with = argv.build(request({ log = '/tmp/pd/log.json' }), catalog.targets, catalog.toggles)
+  local without = argv.build(request(), catalog.targets, catalog.toggles)
+
+  t.ok(with, 'se esperaba un comando')
+  local n = #with.cmd
+  t.eq({ with.cmd[n - 2], with.cmd[n - 1] }, { '--log=/tmp/pd/log.json', '--' })
+  for _, a in ipairs(without.cmd) do
+    t.ok(not a:find('^%-%-log'), 'sin req.log no hay --log: ' .. table.concat(without.cmd, ' '))
+  end
+end
+
 return suite

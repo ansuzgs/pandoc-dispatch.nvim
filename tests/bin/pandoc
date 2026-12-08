@@ -28,6 +28,16 @@ if [ -n "${FAKE_PANDOC_STDOUT:-}" ]; then
   cat "$fix/$FAKE_PANDOC_STDOUT"
 fi
 
+# 2c. Copiar el fixture de log a la ruta de --log= (siempre, salga como salga:
+#     pandoc también escribe el log en un error de LaTeX).
+if [ -n "${FAKE_PANDOC_LOG:-}" ]; then
+  for a in "$@"; do
+    case "$a" in
+      --log=*) cat "$fix/$FAKE_PANDOC_LOG" > "${a#--log=}" ;;
+    esac
+  done
+fi
+
 # 3. Si va a salir bien, crear el fichero de --output.
 code="${FAKE_PANDOC_CODE:-0}"
 if [ "$code" -eq 0 ]; then

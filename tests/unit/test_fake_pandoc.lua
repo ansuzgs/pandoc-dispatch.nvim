@@ -5,6 +5,7 @@
 --
 --   FAKE_PANDOC_STDERR  fixture (relativo a tests/fixtures/) que copia a stderr
 --   FAKE_PANDOC_STDOUT  fixture (relativo a tests/fixtures/) que copia a stdout
+--   FAKE_PANDOC_LOG     fixture que copia a la ruta de --log=X (relativa a su cwd)
 --   FAKE_PANDOC_CODE    código de salida (por defecto 0)
 --   FAKE_PANDOC_SLEEP   segundos que duerme antes de salir (con exec)
 --   FAKE_PANDOC_ARGV    fichero donde escribe el cwd y un argumento por línea
@@ -147,6 +148,18 @@ suite.test_12_version = function(t)
   local r = run(t, { '--version' }, { FAKE_PANDOC_CODE = '43', FAKE_PANDOC_STDERR = 'stderr/pdf_latex_43.txt' })
   t.eq({ r.code, r.stdout, r.stderr }, { 0, 'pandoc 0.0-falso\n', '' },
     '--version gana a cualquier variable: sale 0 y solo imprime la versión')
+end
+
+-- 6.1: el log JSON de pandoc. Se copia aunque el código no sea 0.
+suite.test_13_copia_el_log = function(t)
+  local dir = tmpdir()
+  local r = run(t, { '--log=avisos.json', '--', 'doc.md' },
+    { FAKE_PANDOC_LOG = 'log/html_avisos_0.json', FAKE_PANDOC_CODE = '43' }, dir)
+  t.eq(r.code, 43)
+  local f = io.open(dir .. '/avisos.json', 'rb')
+  local got = f and f:read('*a')
+  if f then f:close() end
+  t.eq(got, t.fixture('log/html_avisos_0.json'), 'el log debe ser el fixture byte a byte')
 end
 
 return suite

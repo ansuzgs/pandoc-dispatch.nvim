@@ -129,6 +129,16 @@
 --       el modo buffer: un destino nuevo se exporta con su tecla.
 --   K3  Configuración inválida → vim.notify ERROR "configuración inválida: …"
 --       con la ruta del campo; ni proceso ni menú.
+--
+-- Paso 6.1: posiciones en la quickfix.
+--
+--   G1  Cada exportación pasa --log=<temporal>.json (argv R12), un fichero
+--       nuevo por exportación.
+--   G2  Al terminar, init lee ese log, lo decodifica (vim.json.decode), lo
+--       BORRA y se lo da a diagnose.parse(res, log). Sin log, o con un log
+--       que no es JSON, log = nil: nunca un error.
+--   G3  Un item con source va a <cwd del comando>/<source>, con lnum y col.
+--       Sin source, como antes: el documento (E y W) o nada (contexto).
 
 local pd = require('pandoc_dispatch')
 
@@ -157,6 +167,17 @@ local function file_buffer(name, lines, filetype, mtime)
   vim.fn.bufload(buf)
   vim.bo[buf].filetype = filetype or ''
   return buf, path, dir
+end
+
+-- El argv sin --log=…: desde 6.1 cada exportación lleva un log temporal
+-- distinto, que no forma parte de lo que se compara.
+local function without_log(argv)
+  if not argv then
+    return nil
+  end
+  return vim.tbl_filter(function(a)
+    return not a:find('^%-%-log=')
+  end, argv)
 end
 
 local function cleanup(buf, dir)
@@ -457,7 +478,7 @@ suite.test_5c_02_el_proceso_recibe_cwd_y_argv = function(t)
     t.ok(wait_free(buf), 'la exportación no terminó')
   end)
 
-  local got = vim.fn.readfile(dump)
+  local got = assert(without_log(vim.fn.readfile(dump))) -- el --log lo comprueba 6.1
   got[1] = vim.uv.fs_realpath(got[1])
   local expected = { vim.uv.fs_realpath(dir), '--from=markdown', '--to=html', '--output=notas.html', '--', 'notas.md' }
   cleanup(buf, dir)
@@ -1554,7 +1575,7 @@ suite.test_51_06_repeat_last_relanza_lo_mismo = function(t)
   cleanup(buf, dir)
 
   t.ok(first, 'la primera exportación no llegó a pandoc')
-  t.eq(second, first, 'repeat_last debe lanzar exactamente el mismo comando')
+  t.eq(without_log(second), without_log(first), 'repeat_last debe lanzar el mismo comando (salvo el log)')
 end
 
 suite.test_51_07_repeat_last_respeta_el_modo = function(t)
@@ -1765,6 +1786,115 @@ suite.test_52_05_configuracion_invalida = function(t)
   cleanup(buf, dir)
 
   t.eq(got, { run = true, timeout = true, running = false, menu = 0, open = true })
+end
+
+-- 6.1 --------------------------------------------------------------------------
+
+local AVISOS_LOG = {
+  FAKE_PANDOC_STDERR = 'stderr/html_avisos_0.txt',
+  FAKE_PANDOC_LOG = 'log/html_avisos_0.json',
+}
+
+-- La ruta del --log= que recibió pandoc (nil si no hubo).
+local function log_arg(argv)
+  for _, a in ipairs(argv or {}) do
+    local path = a:match('^%-%-log=(.+)$')
+    if path then
+      return path
+    end
+  end
+  return nil
+end
+
+-- G1 ---------------------------------------------------------------------------
+suite.test_61_01_pasa_un_log_nuevo = function(t)
+  local buf, _, dir = file_buffer('doc.md', { '# Hola' }, 'markdown')
+  local _, _, first = run45(t, buf, 'html', { mode = 'file' }, false)
+  local _, _, second = run45(t, buf, 'html', { mode = 'file' }, false)
+  cleanup(buf, dir)
+
+  local a, b = log_arg(first), log_arg(second)
+  t.ok(a and a:match('%.json$'), 'se esperaba --log=<algo>.json: ' .. vim.inspect(first))
+  first = first or {}
+  t.eq(first[#first - 2], '--log=' .. tostring(a), '--log va justo antes de --')
+  t.ok(a ~= b, 'cada exportación debe usar un log nuevo')
+end
+
+-- G2, G3 -------------------------------------------------------------------------
+suite.test_61_02_aviso_con_linea_en_la_quickfix = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('doc.md', { '# Hola' }, 'markdown')
+  export5e(t, buf, AVISOS_LOG)
+  local items = vim.fn.getqflist()
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(#items, 2, vim.inspect(items))
+  -- El log dice source = 'doc.md', relativo a la carpeta del documento.
+  t.eq({ items[1].bufnr == buf, items[1].lnum, items[1].col, items[1].type },
+    { true, 10, 1, 'W' }, 'el aviso del enlace duplicado apunta a doc.md:10:1')
+  t.eq({ items[2].bufnr == buf, items[2].lnum }, { true, 0 },
+    'el de la cita, sin posición: al documento, como antes')
+end
+
+suite.test_61_03_borra_el_log = function(t)
+  local buf, _, dir = file_buffer('doc.md', { '# Hola' }, 'markdown')
+  local dump = dir .. '/argv.txt'
+  with_fake(t, vim.tbl_extend('force', AVISOS_LOG, { FAKE_PANDOC_ARGV = dump }), function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'file' })
+    t.ok(wait_free(buf), 'la exportación no terminó')
+  end)
+  local path = log_arg(take_argv(dump))
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.ok(path, 'no hubo --log')
+  t.eq(vim.uv.fs_stat(path or ''), nil, 'el log temporal debe borrarse al terminar: ' .. tostring(path))
+end
+
+suite.test_61_04_log_corrupto_no_rompe = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('doc.md', { '# Hola' }, 'markdown')
+  local _, notes = export5e(t, buf, {
+    FAKE_PANDOC_STDERR = 'stderr/html_avisos_0.txt',
+    FAKE_PANDOC_LOG = 'stderr/opcion_6.txt', -- no es JSON
+  })
+  local items = vim.fn.getqflist()
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(find_note(notes, vim.log.levels.ERROR, ''), nil, 'un log ilegible no es un error: ' .. show(notes))
+  t.eq({ #items, items[1] and items[1].lnum }, { 2, 0 }, 'los avisos salen, sin posición')
+end
+
+suite.test_61_05_error_de_yaml_apunta_a_la_linea = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('yaml.md', { '---', 'title: [mal', '---' }, 'markdown')
+  export5e(t, buf, { FAKE_PANDOC_CODE = '64', FAKE_PANDOC_STDERR = 'stderr/yaml_64.txt' })
+  local items = vim.fn.getqflist()
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq({ items[1] and items[1].type, items[1] and items[1].bufnr == buf, items[1] and items[1].lnum, items[1] and items[1].col },
+    { 'E', true, 1, 1 })
+end
+
+-- G3: source manda sobre el documento (p. ej. un aviso en otro fichero de
+-- entrada). Aquí el documento es notas.md y el log dice doc.md.
+suite.test_61_06_source_distinto_del_documento = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  export5e(t, buf, AVISOS_LOG)
+  local items = vim.fn.getqflist()
+  local first = items[1] and vim.api.nvim_buf_get_name(items[1].bufnr) or ''
+  local second = items[2] and items[2].bufnr
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(vim.uv.fs_realpath(vim.fs.dirname(first)), vim.uv.fs_realpath(dir), 'en la carpeta del documento')
+  t.eq(vim.fs.basename(first), 'doc.md', 'el aviso con source va a ese fichero')
+  t.eq(second, buf, 'el aviso sin source, al documento')
 end
 
 return suite

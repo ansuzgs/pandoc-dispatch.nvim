@@ -160,4 +160,63 @@ suite.test_17_fixture_de_aviso_intacto = function(t)
   t.ok(s:find('TeX math \n', 1, true), 'html_aviso_0.txt perdió el espacio final de la línea 1')
 end
 
+-- D9, D10 (6.1) -------------------------------------------------------------------
+
+local function log_fixture(t)
+  return vim.json.decode(t.fixture('log/html_avisos_0.json'))
+end
+
+local AVISOS = { code = 0, signal = 0 } -- stderr: el fixture de html_avisos_0
+local DUP = "Duplicate link reference '[dup]' at doc.md line 10 column 1"
+local CITE = 'Citeproc: citation knuth84 not found'
+
+suite.test_18_aviso_con_posicion_del_log = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local res = vim.tbl_extend('force', AVISOS, { stderr = t.fixture('stderr/html_avisos_0.txt') })
+  local d = diagnose.parse(res, log_fixture(t))
+  -- El log trae además 2 entradas INFO: si contaran, no casarían los números.
+  t.eq(d.items, {
+    { type = 'W', text = DUP, source = 'doc.md', lnum = 10, col = 1 },
+    { type = 'W', text = CITE }, -- su entrada del log no tiene source
+  })
+  t.eq(d.summary, '2 avisos')
+end
+
+suite.test_19_numeros_distintos_no_empareja = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local res = vim.tbl_extend('force', AVISOS, { stderr = t.fixture('stderr/html_avisos_0.txt') })
+  local log = log_fixture(t)
+  table.remove(log, 2) -- falta el aviso de la cita: 1 WARNING para 2 avisos
+  t.eq(diagnose.parse(res, log).items, { W(DUP), W(CITE) })
+end
+
+suite.test_20_sin_log_como_antes = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local res = vim.tbl_extend('force', AVISOS, { stderr = t.fixture('stderr/html_avisos_0.txt') })
+  local expected = { W(DUP), W(CITE) }
+  t.eq(diagnose.parse(res).items, expected, 'sin log')
+  t.eq(diagnose.parse(res, {}).items, expected, 'log vacío: 0 WARNING para 2 avisos')
+end
+
+suite.test_21_error_de_yaml_con_posicion = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local d = diagnose.parse({ code = 64, signal = 0, stderr = t.fixture('stderr/yaml_64.txt') })
+  t.eq(d.ok, false)
+  t.eq(d.items[1], {
+    type = 'E',
+    text = 'Error parsing YAML metadata at "yaml.md" (line 1, column 1):',
+    source = 'yaml.md', lnum = 1, col = 1,
+  })
+  t.eq(d.items[2], C('YAML parse exception at line 2, column 0,'), 'el contexto no gana posición')
+end
+
+suite.test_22_parse_no_modifica_el_log = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local res = vim.tbl_extend('force', AVISOS, { stderr = t.fixture('stderr/html_avisos_0.txt') })
+  local log = log_fixture(t)
+  local before = vim.deepcopy(log)
+  diagnose.parse(res, log)
+  t.eq(log, before)
+end
+
 return suite

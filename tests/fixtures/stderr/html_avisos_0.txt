@@ -1,0 +1,2 @@
+[WARNING] Duplicate link reference '[dup]' at doc.md line 10 column 1
+[WARNING] Citeproc: citation knuth84 not found

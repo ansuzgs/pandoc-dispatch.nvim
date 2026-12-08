@@ -1,0 +1,24 @@
+[
+    {
+        "type": "DuplicateLinkReference",
+        "verbosity": "WARNING",
+        "contents": "[dup]",
+        "source": "doc.md",
+        "line": 10,
+        "column": 1
+    },
+    {
+        "type": "CiteprocWarning",
+        "verbosity": "WARNING",
+        "message": "citation knuth84 not found"
+    },
+    {
+        "type": "NoLangSpecified",
+        "verbosity": "INFO"
+    },
+    {
+        "type": "NoTitleElement",
+        "verbosity": "INFO",
+        "fallback": "doc"
+    }
+]

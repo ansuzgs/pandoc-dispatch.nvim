@@ -1,7 +1,7 @@
 -- diagnose.lua — traduce el resultado de pandoc a algo que entienda una persona.
 -- Módulo PURO: sin vim, io, os ni require.
 --
--- Contrato de parse(res) → pd.Diagnosis
+-- Contrato de parse(res, log) → pd.Diagnosis
 -- res tiene la forma de vim.SystemCompleted: { code, signal, stderr }.
 -- (cada regla tiene al menos un caso en tests/unit/test_diagnose.lua):
 --
@@ -32,8 +32,18 @@
 --   D8  cancelled = true solo en el caso 'cancelado' de D5; false en todos
 --       los demás (incluido el timeout). Quien llama no debe deducirlo del
 --       summary, que es texto para el usuario.
+--   D9  log: las entradas del log JSON de pandoc ya decodificadas (o nil).
+--       Las de verbosity 'WARNING' se emparejan EN ORDEN con los avisos de
+--       D4; si la entrada tiene source y line, el aviso gana source, lnum
+--       (= line) y col (= column, si la hay). Si el número de entradas
+--       WARNING no es el número de avisos, no se empareja nada: mejor sin
+--       posición que con una equivocada. Las demás (INFO…) se ignoran.
+--   D10 El item E de un error con el texto 'at "<fichero>" (line N, column M)'
+--       gana source = <fichero>, lnum = N, col = M (errores de YAML y de
+--       sintaxis: pandoc no escribe log cuando falla así).
+--   Sin posición, los items no llevan source, lnum ni col.
 --
--- parse no modifica su argumento.
+-- parse no modifica sus argumentos.
 
 local M = {}
 
@@ -93,6 +103,11 @@ local function errors(ls, code, summary)
   end
 
   local items = { { type = 'E', text = text } }
+  -- D10: 'Error parsing YAML metadata at "doc.md" (line 1, column 1):'
+  local source, lnum, col = text:match('at "(.-)" %(line (%d+), column (%d+)%)')
+  if source then
+    items[1].source, items[1].lnum, items[1].col = source, tonumber(lnum), tonumber(col)
+  end
   for i, l in ipairs(ls) do
     if i ~= main then
       items[#items + 1] = { type = '', text = (l:gsub('^%s+', '')) }
@@ -101,14 +116,37 @@ local function errors(ls, code, summary)
   return items
 end
 
+-- D9: posición de cada aviso, sacada del log JSON. Modifica items, que son
+-- tablas recién creadas por warnings(); el log solo se lee.
+local function attach_positions(items, log)
+  local entries = {}
+  for _, entry in ipairs(log or {}) do
+    if entry.verbosity == 'WARNING' then
+      entries[#entries + 1] = entry
+    end
+  end
+  -- Emparejar por orden solo vale si hay los mismos en los dos sitios.
+  if #entries ~= #items then
+    return
+  end
+  for i, item in ipairs(items) do
+    local entry = entries[i]
+    if entry.source and entry.line then
+      item.source, item.lnum, item.col = entry.source, entry.line, entry.column
+    end
+  end
+end
+
 ---@param res { code: integer, signal: integer, stderr?: string }
+---@param log? table[] entradas del log JSON de pandoc, ya decodificadas
 ---@return pd.Diagnosis
-function M.parse(res)
+function M.parse(res, log)
   local ls = lines(res.stderr)
 
   -- D1, D3, D4: éxito, con o sin avisos.
   if res.code == 0 and res.signal == 0 then
     local items = warnings(ls)
+    attach_positions(items, log)
     local n = #items
     local summary
     if n == 0 then

@@ -23,15 +23,19 @@
 ---@field toggles table<string, boolean>  -- { toc = true }
 ---@field pdf_engine string           -- 'xelatex'
 ---@field readers table<string, string>  -- filetype -> reader de pandoc
+---@field log? string                -- ruta del log JSON (--log=), 6.1
 
 ---@class pd.Command                  -- lo que devuelve build
 ---@field cmd string[]                -- argv completo, empezando por 'pandoc'
 ---@field cwd string                  -- directorio del fichero
 ---@field output? string              -- ruta absoluta de salida; nil en modo buffer
 
----@class pd.QfItem                   -- entrada de quickfix, aún sin fichero ni línea
+---@class pd.QfItem                   -- entrada de quickfix, aún sin el fichero absoluto
 ---@field type 'E'|'W'|''
 ---@field text string
+---@field source? string             -- fichero según pandoc, relativo a su cwd (6.1)
+---@field lnum? integer
+---@field col? integer
 
 ---@class pd.Diagnosis                -- lo que devuelve diagnose.parse
 ---@field ok boolean                  -- code == 0 y sin señal

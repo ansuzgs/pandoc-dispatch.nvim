@@ -9,7 +9,7 @@ ways; such changes are listed under **Changed** and explained.
 
 ## [Unreleased]
 
-## [0.1.0] - not released yet
+## [0.1.0] - 2026-12-09
 
 First public version.
 
@@ -37,5 +37,5 @@ First public version.
   and the configuration (unknown keys, duplicated and reserved keys).
 - Vim help file `:help pandoc-dispatch`.
 
-[Unreleased]: https://github.com/USER/pandoc-dispatch.nvim/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/USER/pandoc-dispatch.nvim/releases/tag/v0.1.0
+[Unreleased]: https://github.com/ansuzgs/pandoc-dispatch.nvim/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/ansuzgs/pandoc-dispatch.nvim/releases/tag/v0.1.0

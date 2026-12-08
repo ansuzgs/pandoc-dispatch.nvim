@@ -43,13 +43,13 @@ pandoc, `.` repeats the last export, `?` shows what each key does.
 With `vim.pack` (Neovim 0.12):
 
 ```lua
-vim.pack.add({ 'https://github.com/USER/pandoc-dispatch.nvim' })
+vim.pack.add({ 'https://github.com/ansuzgs/pandoc-dispatch.nvim' })
 ```
 
 With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
-{ 'USER/pandoc-dispatch.nvim' }
+{ 'ansuzgs/pandoc-dispatch.nvim' }
 ```
 
 The plugin defines no key mappings. For example:

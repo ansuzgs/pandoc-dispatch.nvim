@@ -21,7 +21,7 @@ keep review cheap for both sides.
 ## Setting up
 
 ```sh
-git clone https://github.com/USER/pandoc-dispatch.nvim
+git clone https://github.com/ansuzgs/pandoc-dispatch.nvim
 cd pandoc-dispatch.nvim
 make test && make check
 make dev        # an isolated Neovim with the plugin and dev/ejemplo.md

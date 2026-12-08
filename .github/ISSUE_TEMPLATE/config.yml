@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Manual
-    url: https://github.com/USER/pandoc-dispatch.nvim/blob/main/doc/pandoc-dispatch.txt
+    url: https://github.com/ansuzgs/pandoc-dispatch.nvim/blob/main/doc/pandoc-dispatch.txt
     about: Usage, configuration and known limitations (also :help pandoc-dispatch).

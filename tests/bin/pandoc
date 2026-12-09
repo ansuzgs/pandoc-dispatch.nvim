@@ -29,6 +29,12 @@ if [ "${1:-}" = "--list-output-formats" ]; then
   exit 0
 fi
 
+# 0c. Count the export: one line per run that is not --version or
+#     --list-output-formats (exporting on save coalesces saves).
+if [ -n "${FAKE_PANDOC_RUNS:-}" ]; then
+  echo x >> "$FAKE_PANDOC_RUNS"
+fi
+
 # 1. Dump cwd and arguments, one per line.
 if [ -n "${FAKE_PANDOC_ARGV:-}" ]; then
   printf '%s\n' "$PWD" "$@" > "$FAKE_PANDOC_ARGV"

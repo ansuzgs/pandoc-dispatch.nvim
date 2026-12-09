@@ -14,6 +14,8 @@
 --   FAKE_PANDOC_COUNT   file to which it appends a line for each
 --                       --list-output-formats (to test the cache)
 --   FAKE_PANDOC_STDIN   file where it copies what it reads from stdin
+--   FAKE_PANDOC_RUNS    file to which it appends a line for each export
+--                       (not for --version or --list-output-formats)
 --
 -- If it exits with 0 and gets --output=X, it creates X (relative to its cwd).
 -- With --version as first argument it prints 'pandoc 3.7-fake' (or
@@ -188,6 +190,17 @@ suite.test_15_copies_stdin = function(t)
     { text = true, env = { FAKE_PANDOC_STDIN = dir .. '/in.txt' }, stdin = 'uno\ndos\n' }):wait(5000)
   t.eq(r.code, 0)
   t.eq(read_lines(dir .. '/in.txt'), { 'uno', 'dos' })
+end
+
+suite.test_16_counts_exports_only = function(t)
+  local dir = tmpdir()
+  local env = { FAKE_PANDOC_RUNS = dir .. '/runs.txt' }
+  run(t, { '--version' }, env)
+  run(t, { '--list-output-formats' }, env)
+  t.eq(vim.fn.filereadable(dir .. '/runs.txt'), 0, 'neither --version nor the list count')
+  run(t, { '--to=html' }, env)
+  run(t, { '--to=pdf' }, vim.tbl_extend('force', env, { FAKE_PANDOC_CODE = '43' }))
+  t.eq(#read_lines(dir .. '/runs.txt'), 2, 'one line per export, failed ones included')
 end
 
 return suite

@@ -25,7 +25,7 @@ jobs:
     # nightly warns about what is coming; it does not turn the CI red.
     continue-on-error: ${{ matrix.nvim == 'nightly' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Neovim
         run: |
@@ -54,7 +54,7 @@ jobs:
       matrix:
         pandoc: ['3.0', '3.7.0.2', '3.14']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install pandoc
         run: |
@@ -93,7 +93,7 @@ jobs:
     env:
       PANDOC_MACOS: '3.14'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install pandoc
         if: matrix.suite == 'integration'
@@ -124,7 +124,7 @@ jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Neovim
         run: |

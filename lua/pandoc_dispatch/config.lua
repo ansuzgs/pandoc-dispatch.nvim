@@ -51,6 +51,9 @@
 --   C10 (v0.2) A target may have viewer (optional): a non-empty list of
 --       strings, the command that opens its result (P1–P6 in test_init).
 --       Otherwise the error names 'targets.<id>.viewer'.
+--   C11 (v0.6) output_dir (optional): a non-empty string, kept as given
+--       (relative, absolute or with '~'; the shell resolves it, OD1).
+--       Otherwise the error names 'output_dir'. No default.
 --
 -- lint(user): what :checkhealth says about the configuration. Does not modify user.
 --
@@ -112,8 +115,14 @@ local function is_viewer(v)
   return is_string_list(v) and #v > 0
 end
 
+-- C11: '' would be the document's directory without saying so.
+local function is_dir(v)
+  return type(v) == 'string' and v ~= ''
+end
+
 -- field → { validator, optional, description for the message }
 local SCALARS = {
+  output_dir = { is_dir, true, 'a non-empty string' }, -- C11
   cmd = { 'string' },
   pdf_engine = { 'string' },
   timeout = { 'number' },

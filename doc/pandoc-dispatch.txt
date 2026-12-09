@@ -193,6 +193,7 @@ The menu opens with the toggles of the last export of the buffer:
        t  [ ] Table of contents
        n  [ ] Number sections
        c  [ ] Citations (citeproc)
+       e  [ ] Embed images and CSS
 
      Export
        h  HTML
@@ -282,6 +283,27 @@ diagnostics     boolean (default `true`)
                 also shown as |vim.diagnostic| in its buffer (see
                 |pandoc-dispatch-quickfix|). With `false`, any left by an
                 earlier export are cleared at the next one.
+
+                                                  *pandoc-dispatch-output_dir*
+output_dir      string (default: none, next to the document)
+                The directory where file exports go, with the same names
+                (`tesis.pdf`, `tesis.L10-40.html`, `tesis.intro.pdf`). A
+                relative one is relative to the directory of EACH document;
+                `~` is expanded: >lua
+                  output_dir = 'build'      -- {document's dir}/build/
+                  output_dir = '~/exports'  -- every export in one place
+<                It is created, with its parents, when needed. pandoc still
+                runs in the directory of the document, so images,
+                bibliographies and defaults files are found as before.
+                Exports to a buffer are not affected. For one project only,
+                set it in the project's `.nvim.lua` (see 'exrc').
+
+                Relative links in the result are not rewritten: an html in
+                `build/` looks for `img/figure.png` in `build/img/`. Turn on
+                the "e" toggle (`--embed-resources`) and the images go inside
+                the html. A pdf or a docx already carries its images. With
+                an absolute `output_dir`, two documents with the same name
+                write the same file.
 
                                                      *pandoc-dispatch-readers*
 readers         table (default below)
@@ -380,6 +402,10 @@ Default toggles:
     toc              t    `--toc` (adds `--standalone`)
     number_sections  n    `--number-sections` (html, pdf, docx only)
     citeproc         c    `--citeproc`
+    embed_resources  e    `--embed-resources` (html only; adds
+                          `--standalone`): images and CSS inside the html,
+                          which can then be moved or sent alone, and
+                          opened from |pandoc-dispatch-output_dir|.
 
 ==============================================================================
 6. Defaults files                                   *pandoc-dispatch-defaults*

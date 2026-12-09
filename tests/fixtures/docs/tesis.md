@@ -80,6 +80,8 @@ El montaje se describe en el anexo[^antes].
 
 Los datos están en el [repositorio][datos][^res].
 
+![Medida de las pérdidas](figura.png){#fig:medida width=30%}
+
 ## Resumen
 
 Segundo resumen: su id es `resumen-1`.

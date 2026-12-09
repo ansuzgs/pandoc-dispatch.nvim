@@ -2,7 +2,7 @@
 --
 -- Each case is a row of data: request (only what changes with respect to
 -- the base) and expected result, or the pattern the error must contain.
--- Rules R1–R15 are in the header of lua/pandoc_dispatch/argv.lua.
+-- Rules R1–R19 are in the header of lua/pandoc_dispatch/argv.lua.
 --
 -- Names carry zero-padded numbers: the runner sorts alphabetically and
 -- without zeros test_10 would come before test_2.
@@ -384,6 +384,71 @@ suite.test_39_section_compound_ext_and_buffer = function(t)
   local buf = argv.build(request({ mode = 'buffer', range = { 3, 9 }, section = 'x' }),
     catalog.targets, catalog.toggles)
   t.eq(buf and { buf.cmd, buf.output }, { { 'pandoc', '--from=markdown', '--to=html' }, nil })
+end
+
+-- R19 ---------------------------------------------------------------------------
+local function build19(t, overrides, targets)
+  local catalog = t.load_pure('pandoc_dispatch.targets')
+  return t.load_pure('pandoc_dispatch.argv').build(request(overrides), targets or catalog.targets, catalog.toggles)
+end
+
+suite.test_40_output_dir = function(t)
+  local got = build19(t, { output_dir = '/tmp/doc/build' })
+  t.eq(got and { got.cmd, got.cwd, got.output }, {
+    { 'pandoc', '--from=markdown', '--to=html', '--output=/tmp/doc/build/ejemplo.html', '--', 'ejemplo.md' },
+    '/tmp/doc', '/tmp/doc/build/ejemplo.html',
+  }, 'pandoc still runs next to the document')
+  local slash = build19(t, { output_dir = '/srv/out/' })
+  t.eq(slash and slash.output, '/srv/out/ejemplo.html', 'trailing slash')
+end
+
+suite.test_41_output_dir_with_range_and_section = function(t)
+  local range = build19(t, { output_dir = '/out', range = { 3, 9 } })
+  t.eq(range and range.output, '/out/ejemplo.L3-9.html')
+  local sec = build19(t, { output_dir = '/out', range = { 3, 9 }, section = 'intro', target_id = 'pdf' })
+  t.eq(sec and sec.cmd[#sec.cmd], '--output=/out/ejemplo.intro.pdf', 'stdin: the output is the last argument')
+end
+
+suite.test_42_output_dir_must_be_absolute = function(t)
+  local got, err = build19(t, { output_dir = 'build' })
+  t.eq(got, nil)
+  t.ok(type(err) == 'string' and err:find('output_dir must be absolute: build', 1, true), tostring(err))
+end
+
+suite.test_43_output_dir_and_the_input = function(t)
+  -- Another directory: the same name is not the input.
+  local other = build19(t, { target_id = 'gfm_md', output_dir = '/tmp/doc/build' }, SAME_EXT_TARGETS)
+  t.eq(other and other.output, '/tmp/doc/build/ejemplo.md')
+  -- The document's own directory, with or without '/': still the input.
+  for _, dir in ipairs({ '/tmp/doc', '/tmp/doc/' }) do
+    local got, err = build19(t, { target_id = 'gfm_md', output_dir = dir }, SAME_EXT_TARGETS)
+    t.eq(got, nil, dir)
+    t.ok(type(err) == 'string' and err:find('overwrite', 1, true), dir .. ' → ' .. tostring(err))
+  end
+end
+
+suite.test_44_output_dir_in_buffer_mode = function(t)
+  local got = build19(t, { mode = 'buffer', output_dir = '/out' })
+  t.eq(got and { got.cmd, got.output }, { { 'pandoc', '--from=markdown', '--to=html', '--', 'ejemplo.md' }, nil })
+  local rel, err = build19(t, { mode = 'buffer', output_dir = 'build' })
+  t.eq({ rel and rel.output, err }, { nil, nil }, 'ignored: not even checked')
+end
+
+-- The embed_resources toggle (catalog, R6, R7) ---------------------------------
+suite.test_45_embed_resources_in_html = function(t)
+  local got = build19(t, { toggles = { embed_resources = true, toc = true } })
+  t.eq(got and got.cmd, {
+    'pandoc', '--from=markdown', '--to=html', '--standalone', '--toc', '--embed-resources',
+    '--output=ejemplo.html', '--', 'ejemplo.md',
+  }, 'needs --standalone; last in catalog order')
+end
+
+suite.test_46_embed_resources_only_html = function(t)
+  for _, id in ipairs({ 'pdf', 'docx', 'md', 'latex' }) do
+    local plain = build19(t, { target_id = id })
+    local got = build19(t, { target_id = id, toggles = { embed_resources = true } })
+    t.eq(got and got.cmd, plain and plain.cmd, id)
+  end
 end
 
 return suite

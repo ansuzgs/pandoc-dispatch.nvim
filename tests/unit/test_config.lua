@@ -1,6 +1,6 @@
 -- tests/unit/test_config.lua — specification of config.lua
 --
--- Rules C1–C10 and L1–L9 are in the header of lua/pandoc_dispatch/config.lua.
+-- Rules C1–C11 and L1–L9 are in the header of lua/pandoc_dispatch/config.lua.
 -- config uses vim (validate, deepcopy, vim.g): it is loaded with require.
 
 local config = require('pandoc_dispatch.config')
@@ -113,7 +113,7 @@ suite.test_07_toggles_same_rules = function(t)
       lof = { key = 'l', label = 'List of figures', flag = '--list-of-figures', applies_to = { 'pdf' } },
     },
   })
-  t.eq(ids(cfg.toggles), { 'toc', 'number_sections', 'citeproc', 'lof' })
+  t.eq(ids(cfg.toggles), { 'toc', 'number_sections', 'citeproc', 'embed_resources', 'lof' })
   t.eq(by_id(cfg.toggles, 'citeproc').key, 'b')
   t.eq(by_id(cfg.toggles, 'citeproc').flag, '--citeproc', 'the other fields are kept')
 end
@@ -344,6 +344,28 @@ suite.test_27_lint_viewer_without_output = function(t)
   })
   t.eq(lint(t, { targets = { pdf = { viewer = { 'sioyek', '--new-window={output}' } } } }),
     { { level = 'ok', msg = 'valid configuration' } }, '{output} inside an element counts')
+end
+
+-- C11 --------------------------------------------------------------------------
+suite.test_28_output_dir = function(t)
+  for _, dir in ipairs({ 'build', '/srv/out', '~/exports' }) do
+    local cfg, err = resolve(t, { output_dir = dir })
+    t.eq({ err, cfg and cfg.output_dir }, { nil, dir })
+  end
+  local cfg = resolve(t, nil)
+  t.eq(cfg and cfg.output_dir, nil, 'no default')
+end
+
+suite.test_29_invalid_output_dir = function(t)
+  for _, bad in ipairs({ '', 42, { 'build' }, true }) do
+    local cfg, err = resolve(t, { output_dir = bad })
+    t.eq(cfg, nil, vim.inspect(bad))
+    t.ok(has(err, 'output_dir'), vim.inspect(bad) .. ' → ' .. tostring(err))
+  end
+end
+
+suite.test_30_output_dir_is_a_known_key = function(t)
+  t.eq(levels(lint(t, { output_dir = 'build' })), { 'ok' })
 end
 
 return suite

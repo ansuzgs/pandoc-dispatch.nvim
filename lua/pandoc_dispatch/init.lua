@@ -89,6 +89,22 @@ end
 -- trigger the watch.
 local saving = {}
 
+-- OD1: output_dir, absolute: relative to the document's directory, '~'
+-- expanded. nil without one.
+---@param cfg pd.Config
+---@param doc_dir string
+---@return string|nil
+local function output_dir_for(cfg, doc_dir)
+  if not cfg.output_dir then
+    return nil
+  end
+  local d = vim.fs.normalize(cfg.output_dir)
+  if d:sub(1, 1) ~= '/' then
+    d = vim.fs.normalize(doc_dir .. '/' .. d)
+  end
+  return d
+end
+
 -- 5a: request (pd.Request) from a buffer.
 -- 4.5: opts = { mode = 'file'|'buffer', toggles } (default file and {}).
 ---@param buf integer
@@ -137,6 +153,7 @@ function M._request_for(buf, target_id, opts)
     log = opts.log,
     range = opts.range, -- R16, R17
     section = opts.section, -- R18
+    output_dir = output_dir_for(cfg, vim.fn.fnamemodify(name, ':p:h')), -- OD1
     provides = provides_for(find_target(cfg, target_id), vim.fn.fnamemodify(name, ':p:h')),
   }
 end
@@ -615,6 +632,17 @@ function M.run(target_id, opts)
   if not c then
     notify(err, vim.log.levels.ERROR)
     return
+  end
+
+  -- OD2: the output directory, before pandoc needs it.
+  if c.output and cfg.output_dir then
+    local out_dir = assert(vim.fs.dirname(c.output))
+    local ok, mk_err = pcall(vim.fn.mkdir, out_dir, 'p')
+    if not ok or vim.fn.isdirectory(out_dir) == 0 then
+      notify(('cannot create the output directory %s: %s'):format(out_dir,
+        ok and 'not a directory' or tostring(mk_err)), vim.log.levels.ERROR)
+      return
+    end
   end
 
   -- Z2: the lines come from the buffer AFTER _command_for, which saved it

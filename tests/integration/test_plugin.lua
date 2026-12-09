@@ -11,6 +11,12 @@
 --       has the definitions of the whole document; the LaTeX article to html; a section
 --       of it refused (sections need markdown); a section of the thesis to
 --       PDF with xelatex (skipped where there is no xelatex).
+--   A11 output_dir = 'build': pandoc still runs next to the document, so
+--       the bibliography and the image (relative paths) are found; the
+--       html with embed_resources carries the image inside; without it,
+--       it points at figura.png, which is not in build/ (the limitation
+--       the toggle is for). The PDF goes to build/ too (skipped without
+--       xelatex).
 
 local pd = require('pandoc_dispatch')
 local PANDOC = vim.fn.exepath(vim.env.PD_PANDOC or 'pandoc')
@@ -203,6 +209,49 @@ suite.test_05_section_to_pdf = function(t)
   for _, item in ipairs(qf) do
     t.ok(not item.text:find('[Nn]ote') and not item.text:find('[Rr]eference'), item.text)
   end
+end
+
+-- A11 --------------------------------------------------------------------------
+-- Exports the section resultados of the thesis with output_dir = 'build'.
+-- Returns dir, the html (or nil), the quickfix list.
+local function export_build(t, target, toggles)
+  local dir, buf = open_doc('tesis.md')
+  local qf = with_pandoc(t, buf, function()
+    local g = vim.g.pandoc_dispatch
+    g.output_dir = 'build'
+    vim.g.pandoc_dispatch = g
+    pd.run(target, { section = 'resultados', mode = 'file', toggles = toggles })
+  end)
+  local next_to_it = vim.uv.fs_stat(dir .. '/tesis.resultados.' .. target) ~= nil
+  local out = dir .. '/build/tesis.resultados.' .. target
+  local f = io.open(out, 'rb')
+  local data = f and f:read('*a')
+  if f then
+    f:close()
+  end
+  cleanup(dir, buf)
+  t.ok(not next_to_it, 'nothing next to the document')
+  return data, qf
+end
+
+suite.test_06_output_dir_html = function(t)
+  local html, qf = export_build(t, 'html', { citeproc = true, embed_resources = true })
+  t.ok(html, 'build/tesis.resultados.html')
+  html = html or ''
+  t.eq(qf, {}, 'no warnings')
+  t.ok(html:find('MacFarlane', 1, true), 'the bibliography, relative to the document')
+  t.ok(html:find('data:image/png;base64,', 1, true), 'the image, inside the html')
+
+  local plain = export_build(t, 'html', { standalone = true })
+  t.ok(plain and plain:find('src="figura.png"', 1, true), 'without the toggle: a path build/ does not have')
+end
+
+suite.test_07_output_dir_pdf = function(t)
+  if vim.fn.executable('xelatex') == 0 then
+    t.skip('no xelatex')
+  end
+  local pdf = export_build(t, 'pdf', { citeproc = true })
+  t.eq(pdf and pdf:sub(1, 5), '%PDF-', 'build/tesis.resultados.pdf, with the image')
 end
 
 return suite

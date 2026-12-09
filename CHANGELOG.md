@@ -9,6 +9,16 @@ ways; such changes are listed under **Changed** and explained.
 
 ## [Unreleased]
 
+### Added
+
+- `output_dir` puts file exports in a directory, relative to each
+  document (`'build'`) or absolute (`'~/exports'`), created when needed.
+  pandoc still runs next to the document, so images and bibliographies
+  are found as before (`:help pandoc-dispatch-output_dir`).
+- An "Embed images and CSS" toggle (`e`, `--embed-resources`, html only):
+  an html that does not depend on the files next to it, which is what an
+  html in `output_dir` needs for its images.
+
 ## [0.5.0] - 2026-12-09
 
 ### Added

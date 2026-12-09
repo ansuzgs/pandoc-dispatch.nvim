@@ -81,6 +81,46 @@ jobs:
         if: failure()
         run: cat .dev/test-stderr.log || true
 
+  # macOS: what can differ there is the platform (paths, processes, sh),
+  # not the version of pandoc, so one Neovim and one pandoc are enough.
+  macos:
+    name: macOS (${{ matrix.suite }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [test, integration]
+    env:
+      PANDOC_MACOS: '3.14'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pandoc
+        if: matrix.suite == 'integration'
+        run: |
+          curl -fsSL -o pandoc.pkg \
+            "https://github.com/jgm/pandoc/releases/download/${PANDOC_MACOS}/pandoc-${PANDOC_MACOS}-arm64-macOS.pkg"
+          sudo installer -pkg pandoc.pkg -target /
+
+      - name: Install Neovim
+        run: |
+          curl -fsSL -o nvim.tar.gz \
+            "https://github.com/neovim/neovim/releases/download/${NVIM_VERSION}/nvim-macos-arm64.tar.gz"
+          mkdir -p "$HOME/nvim" && tar -xzf nvim.tar.gz -C "$HOME/nvim" --strip-components=1
+          echo "$HOME/nvim/bin" >> "$GITHUB_PATH"
+
+      - name: Versions
+        run: |
+          nvim --version | head -1
+          if command -v pandoc >/dev/null; then pandoc --version | head -1; fi
+
+      - name: Tests
+        run: make ${{ matrix.suite }}
+
+      - name: Show Neovim messages from the tests
+        if: failure()
+        run: cat .dev/test-stderr.log || true
+
   lint:
     runs-on: ubuntu-24.04
     steps:

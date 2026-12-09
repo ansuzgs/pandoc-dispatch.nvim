@@ -17,7 +17,14 @@ it.
 |---|---|---|
 | unit | Neovim 0.12.0 (the minimum), 0.12.7, nightly | `make test` |
 | integration | pandoc 3.0 (the minimum), 3.7.0.2, 3.14 | `make integration` |
+| macOS | — (Neovim 0.12.7, pandoc 3.14) | `make test` and `make integration` |
 | lint | — | `make check` |
+
+Everything else runs on Linux. On macOS the temporary directory is behind a
+symbolic link (`/var` → `/private/var`) and Neovim resolves it in buffer
+names, so a test that compares paths works with the real one
+(`vim.uv.fs_realpath`). To check that on Linux, run the suite with `TMPDIR`
+pointing through a symbolic link.
 
 `nightly` is allowed to fail: it warns about what a coming Neovim breaks
 without turning the CI red. The versions are pinned, so a new release of

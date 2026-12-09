@@ -13,7 +13,8 @@ ways; such changes are listed under **Changed** and explained.
 
 - `:checkhealth` warns when pandoc is older than 3.0.
 - An integration suite against the real pandoc (`make integration`), and a
-  CI matrix: Neovim 0.12.0, 0.12.7 and nightly; pandoc 3.0, 3.7 and 3.14.
+  CI matrix: Neovim 0.12.0, 0.12.7 and nightly; pandoc 3.0, 3.7 and 3.14;
+  and macOS.
 
 ### Fixed
 

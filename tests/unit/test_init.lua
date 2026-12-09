@@ -347,6 +347,17 @@
 --       them point at their lines of the document (Y6); the definitions in
 --       it that nothing uses are sent as blank lines (sections.unused,
 --       selection Y7). With another reader, a range is sent as before.
+--
+-- v0.6 — The output directory (rules OD1–OD3):
+--
+--   OD1 output_dir (config C11) reaches argv (R19) absolute: a relative one
+--       from the document's directory, '~' expanded, normalized.
+--   OD2 In file mode the directory is created, with its parents, before
+--       pandoc runs. If it cannot be → ERROR 'cannot create the output
+--       directory <dir>: <why>', and no process. Buffer mode creates
+--       nothing.
+--   OD3 The file inside it is what the rest sees: the end event's output
+--       and the viewer's {output}.
 
 local pd = require('pandoc_dispatch')
 
@@ -4358,6 +4369,103 @@ suite.test_z_34_positions_inside_a_definition = function(t)
   t.eq(#qf, 1, vim.inspect(qf))
   t.eq({ qf[1].bufnr == buf, qf[1].lnum, qf[1].col }, { true, 13, 3 })
   t.eq({ #dg, dg[1] and dg[1].lnum }, { 1, 12 })
+end
+
+-- OD1, OD2 ---------------------------------------------------------------------------
+local function export_od(t, buf, output_dir, ctx_body)
+  local argv, notes
+  with_sec(t, {}, function(ctx)
+    set_cfg('output_dir', output_dir)
+    vim.api.nvim_set_current_buf(buf)
+    if ctx_body then
+      ctx_body(ctx)
+    else
+      pd.run('html', { mode = 'file' })
+      wait_free(buf)
+    end
+    argv, notes = ctx.argv(), ctx.notes
+  end)
+  return argv and without_log(argv), notes
+end
+
+local function output_arg(argv)
+  for _, a in ipairs(argv or {}) do
+    local out = a:match('^%-%-output=(.*)$')
+    if out then
+      return out
+    end
+  end
+  return nil
+end
+
+suite.test_od_01_relative_to_the_document = function(t)
+  local buf, _, dir = file_buffer('doc.md', { '# T' }, 'markdown')
+  local argv = export_od(t, buf, 'build/html')
+  local made = vim.uv.fs_stat(dir .. '/build/html/doc.html') ~= nil
+  cleanup(buf, dir)
+
+  t.eq(output_arg(argv), dir .. '/build/html/doc.html')
+  t.ok(made, 'build/html created, with its parent, and the file in it')
+end
+
+suite.test_od_02_absolute_and_home = function(t)
+  local buf, _, dir = file_buffer('doc.md', { '# T' }, 'markdown')
+  local other = vim.fn.tempname()
+  local abs = export_od(t, buf, other .. '/out/')
+  local home = vim.env.HOME
+  vim.env.HOME = other
+  local ok, tilde = pcall(export_od, t, buf, '~/exports')
+  vim.env.HOME = home
+  local made = vim.uv.fs_stat(other .. '/exports/doc.html') ~= nil
+  cleanup(buf, dir)
+  vim.fn.delete(other, 'rf')
+
+  t.eq(output_arg(abs), other .. '/out/doc.html')
+  t.ok(ok, tostring(tilde))
+  t.eq(output_arg(tilde), other .. '/exports/doc.html')
+  t.ok(made, '~/exports created')
+end
+
+suite.test_od_03_cannot_create = function(t)
+  local buf, _, dir = file_buffer('doc.md', { '# T' }, 'markdown')
+  vim.fn.writefile({ 'a file' }, dir .. '/build') -- a file where the directory should be
+  local argv, notes = export_od(t, buf, 'build')
+  cleanup(buf, dir)
+
+  t.eq(argv, nil, 'no process')
+  t.ok(find_note(notes or {}, vim.log.levels.ERROR, 'cannot create the output directory ' .. dir .. '/build'),
+    show(notes or {}))
+end
+
+suite.test_od_04_buffer_mode_creates_nothing = function(t)
+  local buf, _, dir = file_buffer('doc.md', { '# T' }, 'markdown')
+  local argv = export_od(t, buf, 'build', function()
+    pd.run('html', { mode = 'buffer' })
+    wait_free(buf)
+  end)
+  local made = vim.uv.fs_stat(dir .. '/build') ~= nil
+  cleanup(buf, dir)
+  reset_out()
+
+  t.eq(output_arg(argv), nil)
+  t.ok(not made, 'no directory')
+end
+
+-- OD3 ---------------------------------------------------------------------------------
+suite.test_od_05_event_and_viewer = function(t)
+  local buf, _, dir = file_buffer('doc.md', { '# T' }, 'markdown')
+  local calls
+  local events = done_events(function()
+    with_viewer(t, nil, {}, function(ctx)
+      set_cfg('output_dir', 'build')
+      export_html(t, buf) -- no mode: the result opens
+      calls = viewer_calls(ctx.log, 1)
+    end)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(events[1] and events[1].output, dir .. '/build/doc.html')
+  t.eq(calls, { dir .. '/build/doc.html' }, 'the viewer gets the file in the directory')
 end
 
 return suite

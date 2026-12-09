@@ -249,7 +249,7 @@ suite.test_28_keys_lists_every_key = function(t)
   local fsm, catalog = load(t)
   t.eq(fsm.keys(catalog), {
     '-', '.', '<BS>', '<Esc>', '?',
-    'b', 'c', 'd', 'f', 'h', 'l', 'm', 'n', 'o', 'p', 'q', 's', 't', 'x',
+    'b', 'c', 'd', 'e', 'f', 'h', 'l', 'm', 'n', 'o', 'p', 'q', 's', 't', 'x',
   })
 end
 

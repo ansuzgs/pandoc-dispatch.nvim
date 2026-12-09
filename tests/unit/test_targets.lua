@@ -151,7 +151,22 @@ return {
     for _, toggle in ipairs(t.load_pure(MOD).toggles) do
       table.insert(ids, toggle.id)
     end
-    t.eq(ids, { 'standalone', 'toc', 'number_sections', 'citeproc' })
+    t.eq(ids, { 'standalone', 'toc', 'number_sections', 'citeproc', 'embed_resources' })
+  end,
+
+  test_embed_resources = function(t)
+    -- HTML only: the others embed images when they are built, or (gfm,
+    -- latex) have nowhere to put them. Needs --standalone.
+    local toggle
+    for _, tg in ipairs(t.load_pure(MOD).toggles) do
+      if tg.id == 'embed_resources' then
+        toggle = tg
+      end
+    end
+    t.eq(toggle, {
+      id = 'embed_resources', key = 'e', label = 'Embed images and CSS',
+      flag = '--embed-resources', needs_standalone = true, applies_to = { 'html' },
+    })
   end,
 
   test_order_of_targets = function(t)

@@ -29,6 +29,7 @@
 ---@field log? string                -- path of the JSON log (--log=), 6.1
 ---@field range? integer[]           -- { first, last }: a selection read from stdin, R16
 ---@field section? string           -- the id of the section of that range: names the output, R18
+---@field output_dir? string        -- absolute directory for the output, R19
 ---@field provides? table<string, boolean> -- toggles the defaults file already enables, 7.1
 
 ---@class pd.Command                  -- what build returns
@@ -81,6 +82,7 @@
 ---@field timeout integer
 ---@field open boolean
 ---@field diagnostics boolean      -- Q4
+---@field output_dir? string       -- C11: as the user gave it (OD1 resolves it)
 ---@field readers table<string, string>
 ---@field targets pd.Target[]
 ---@field toggles pd.Toggle[]

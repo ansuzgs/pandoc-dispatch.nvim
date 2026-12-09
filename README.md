@@ -22,6 +22,8 @@ format, pick where the result goes.
   sioyek…) instead of a new window on every export.
 - Export on every write, per buffer and only when you turn it on
   (`:PandocDispatch watch`): with that viewer, a live preview.
+- Exports next to the document or in a directory of your choice
+  (`output_dir = 'build'`), with images embedded in the html if you want.
 - A `PandocDispatchDone` event when an export ends, to hook your own
   steps: copy the PDF somewhere, chain another export.
 - No dependencies: Neovim ≥ 0.12 and pandoc ≥ 3.0. CI tests Neovim 0.12.0
@@ -36,6 +38,7 @@ format, pick where the result goes.
    t  [ ] Table of contents
    n  [ ] Number sections
    c  [ ] Citations (citeproc)
+   e  [ ] Embed images and CSS
 
  Export
    h  HTML

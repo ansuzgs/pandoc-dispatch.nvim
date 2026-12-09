@@ -13,6 +13,12 @@ M.toggles = {
     applies_to = { 'html', 'pdf', 'docx' }, -- writers, not target ids: gfm is left out
   },
   { id = 'citeproc', key = 'c', label = 'Citations (citeproc)', flag = '--citeproc' },
+  -- Images and CSS inside the html: it no longer depends on where it is
+  -- (output_dir) or on the files next to it.
+  {
+    id = 'embed_resources', key = 'e', label = 'Embed images and CSS', flag = '--embed-resources',
+    needs_standalone = true, applies_to = { 'html' },
+  },
 }
 
 ---@type pd.Target[]

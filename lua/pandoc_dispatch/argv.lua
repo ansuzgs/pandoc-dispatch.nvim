@@ -39,6 +39,12 @@
 --   R18 (v0.4) With req.section (the id of a section, sections.lua) as
 --       well as its range, the output is <base>.<id>.<ext>: the same file
 --       however the lines move. Everything else as R16 and R17.
+--   R19 (v0.6) req.output_dir (absolute; a trailing '/' is ignored): in
+--       file mode the output goes there, --output=<output_dir>/<name> with
+--       the name of R9, R17 or R18; cwd and the input do not change.
+--       Relative → error 'output_dir must be absolute: <dir>'. R9 compares
+--       the whole paths: the input's name in another directory is not an
+--       overwrite. Buffer mode: ignored.
 --
 -- Canonical order:
 --   pandoc [--defaults=…] --from=… --to=… [--standalone] [flags] [--pdf-engine=…] [--output=…] [--log=…] [-- input]
@@ -131,7 +137,19 @@ function M.build(req, targets, toggles)
   end
   local reader = req.readers[req.filetype]
 
-  if req.mode == 'file' and out_name == name then
+  -- R19: another directory for the output; pandoc still runs in dir.
+  local out_dir = dir
+  if req.output_dir and req.mode == 'file' then
+    if req.output_dir:sub(1, 1) ~= '/' then
+      return nil, ('output_dir must be absolute: %s'):format(req.output_dir)
+    end
+    out_dir = req.output_dir:gsub('/+$', '')
+    if out_dir == '' then
+      out_dir = '/'
+    end
+  end
+
+  if req.mode == 'file' and join(out_dir, out_name) == join(dir, name) then
     return nil, ('the output would overwrite the input: %s'):format(name)
   end
 
@@ -178,8 +196,9 @@ function M.build(req, targets, toggles)
 
   local output = nil
   if req.mode == 'file' then
-    table.insert(cmd, '--output=' .. out_name)
-    output = join(dir, out_name)
+    output = join(out_dir, out_name)
+    -- Next to the input, by its name, as always; elsewhere, the whole path.
+    table.insert(cmd, '--output=' .. (req.output_dir and output or out_name))
   end
   -- R12
   if req.log then

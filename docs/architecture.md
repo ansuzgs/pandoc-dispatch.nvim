@@ -93,7 +93,7 @@ numbered list of rules. Each module has its own letter:
 
 | Prefix | Where | Topic |
 |---|---|---|
-| R1–R18 | `argv.lua` | the pandoc command line |
+| R1–R19 | `argv.lua` | the pandoc command line |
 | D1–D15 | `diagnose.lua` | reading pandoc's result |
 | F1–F16 | `fsm.lua` | the menu state machine |
 | R1–R9 | `render.lua` | drawing the menu (separate from argv's R) |
@@ -101,12 +101,12 @@ numbered list of rules. Each module has its own letter:
 | J1–J7 | `job.lua` | background processes |
 | Y1–Y7 | `selection.lua` | a range of lines as pandoc's stdin, with the definitions it uses |
 | M1–M7 | `sections.lua` | the headings of a Markdown document, the section around a line, and the definitions a range needs or leaves unused |
-| C1–C10, L1–L9 | `config.lua` | configuration, lint |
+| C1–C11, L1–L9 | `config.lua` | configuration, lint |
 | V1–V4 | `defaults.lua` | defaults files |
 | W1–W3 | `formats.lua` | output formats |
-| I, B, S, K, G, X, F, W, O, N, P, Q, Z, T | `tests/unit/test_init.lua` | the shell, by development step (N: end event, P: viewer, Q: diagnostics, Z: ranges, sections and their notes, T: watch) |
+| I, B, S, K, G, X, F, W, O, N, P, Q, Z, T, OD | `tests/unit/test_init.lua` | the shell, by development step (N: end event, P: viewer, Q: diagnostics, Z: ranges, sections and their notes, T: watch, OD: output directory) |
 | H1–H7 | `tests/unit/test_health.lua` | `:checkhealth` |
-| A1–A10 | `tests/integration/` | what the plugin assumes about the real pandoc, and the plugin on real documents |
+| A1–A11 | `tests/integration/` | what the plugin assumes about the real pandoc, and the plugin on real documents |
 | V1–V9 | `tests/unit/test_doc.lua` | the documentation stays in sync |
 | E1–E3 | `tests/unit/test_language.lua` | no Spanish left in string literals |
 

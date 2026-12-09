@@ -49,6 +49,7 @@ local ROOT_LINES = {
   '   t  [ ] Table of contents',
   '   n  [ ] Number sections',
   '   c  [ ] Citations (citeproc)',
+  '   e  [ ] Embed images and CSS',
   '',
   ' Export',
   '   h  HTML',
@@ -79,13 +80,14 @@ suite.test_02_root_full_highlighting = function(t)
     { 2, 3, 4, KEY }, { 2, 6, 9, ON },
     { 3, 3, 4, KEY },
     { 4, 3, 4, KEY },
-    { 6, 1, 7, TITLE },
-    { 7, 3, 4, KEY },
+    { 5, 3, 4, KEY },
+    { 7, 1, 7, TITLE },
     { 8, 3, 4, KEY },
     { 9, 3, 4, KEY },
     { 10, 3, 4, KEY },
     { 11, 3, 4, KEY },
     { 12, 3, 4, KEY },
+    { 13, 3, 4, KEY },
   }))
 end
 
@@ -117,6 +119,7 @@ suite.test_05_md_group_toggle_that_does_not_apply = function(t)
     '   t  [ ] Table of contents',
     '   n  [x] Number sections',
     '   c  [ ] Citations (citeproc)',
+    '   e  [ ] Embed images and CSS',
     '',
     ' Markdown (GFM)',
     '   f  to file',
@@ -126,7 +129,7 @@ suite.test_05_md_group_toggle_that_does_not_apply = function(t)
   -- number_sections does not apply to gfm: whole line Inapt, no Key or On.
   t.eq(on_row(out.highlights, 3), { { 3, 0, #out.lines[4], INAPT } })
   -- md is not binary: 'b' normal.
-  t.eq(on_row(out.highlights, 9), { { 9, 3, 4, KEY } })
+  t.eq(on_row(out.highlights, 10), { { 10, 3, 4, KEY } })
 end
 
 suite.test_06_pdf_group_buffer_greyed_out = function(t)
@@ -134,16 +137,16 @@ suite.test_06_pdf_group_buffer_greyed_out = function(t)
   local pdf = render.render(state('group', {}, 'pdf'), catalog, applies)
   local html = render.render(state('group', {}, 'html'), catalog, applies)
 
-  t.eq(pdf.lines[10], '   b  to buffer')
-  t.eq(on_row(pdf.highlights, 9), { { 9, 0, #pdf.lines[10], INAPT } }, 'pdf is binary')
-  t.eq(on_row(html.highlights, 9), { { 9, 3, 4, KEY } }, 'html is not binary')
+  t.eq(pdf.lines[11], '   b  to buffer')
+  t.eq(on_row(pdf.highlights, 10), { { 10, 0, #pdf.lines[11], INAPT } }, 'pdf is binary')
+  t.eq(on_row(html.highlights, 10), { { 10, 3, 4, KEY } }, 'html is not binary')
 end
 
 suite.test_07_group_title_is_the_label = function(t)
   local render, catalog, applies = load(t)
   local out = render.render(state('group', {}, 'docx'), catalog, applies)
-  t.eq(out.lines[7], ' Word (docx)')
-  t.eq(on_row(out.highlights, 6), { { 6, 1, #out.lines[7], TITLE } })
+  t.eq(out.lines[8], ' Word (docx)')
+  t.eq(on_row(out.highlights, 7), { { 7, 1, #out.lines[8], TITLE } })
 end
 
 -- R5: at root no writer is chosen, nothing is Inapt ------------------------------
@@ -255,6 +258,7 @@ local HELP_LINES = {
   '   t  --toc + --standalone',
   '   n  --number-sections',
   '   c  --citeproc',
+  '   e  --embed-resources + --standalone',
   '',
   ' Targets',
   '   h  html → .html',

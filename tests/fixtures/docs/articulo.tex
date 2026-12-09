@@ -1,0 +1,50 @@
+\documentclass{article}
+\usepackage{amsmath}
+
+\title{Un artículo de ejemplo}
+\author{Nombre Apellido}
+\date{9 de diciembre de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Un documento \LaTeX{} de origen: el plugin lo lee con el lector
+\texttt{latex} de pandoc y lo exporta a HTML o a PDF.
+\end{abstract}
+
+\section{Introducción}\label{sec:intro}
+
+El multipactor es una descarga resonante en vacío\footnote{Se estudia en
+componentes de satélite.}. La sección~\ref{sec:modelo} da el modelo.
+
+\subsection{Antecedentes}
+
+\begin{itemize}
+  \item Primer efecto.
+  \item Segundo efecto, con \emph{énfasis}.
+\end{itemize}
+
+\section{Modelo}\label{sec:modelo}
+
+La energía de impacto es
+\begin{equation}
+  E = m v^2 / 2 .
+\end{equation}
+
+\begin{table}[h]
+  \centering
+  \begin{tabular}{lr}
+    Material & SEY \\
+    \hline
+    Aluminio & 2{,}8 \\
+    Plata    & 2{,}2 \\
+  \end{tabular}
+  \caption{Coeficiente de emisión secundaria.}
+\end{table}
+
+\section*{Conclusión}
+
+La ecuación de la energía basta para este ejemplo.
+
+\end{document}

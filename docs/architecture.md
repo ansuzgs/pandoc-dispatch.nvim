@@ -24,13 +24,14 @@ lua/pandoc_dispatch/
   defaults.lua  pure: pandoc defaults files (where to look, citeproc)
   formats.lua   pure: pandoc's output formats, targets for the 'x' key
   selection.lua pure: a range of lines → pandoc's stdin, and lines back
-  sections.lua  pure: a Markdown document's headings and sections
+  sections.lua  pure: a Markdown document's headings, sections, notes
   types.lua     LuaLS type annotations only (pd.Request, pd.Command…)
 doc/pandoc-dispatch.txt         user manual (:help pandoc-dispatch)
 tests/run.lua                   test runner
 tests/unit/test_*.lua           one test file per module, plus doc and runner
 tests/bin/pandoc                fake pandoc (POSIX sh) used by the tests
 tests/fixtures/                 real pandoc stderr, stdout and logs
+tests/fixtures/docs/            real documents: a thesis (Markdown), a LaTeX article
 dev/                            isolated development environment (make dev)
 ```
 
@@ -98,14 +99,14 @@ numbered list of rules. Each module has its own letter:
 | R1–R9 | `render.lua` | drawing the menu (separate from argv's R) |
 | U1–U9 | `ui.lua` | the menu window |
 | J1–J7 | `job.lua` | background processes |
-| Y1–Y4 | `selection.lua` | a range of lines as pandoc's stdin |
-| M1–M5 | `sections.lua` | the headings of a Markdown document and the section around a line |
+| Y1–Y7 | `selection.lua` | a range of lines as pandoc's stdin, with the definitions it uses |
+| M1–M7 | `sections.lua` | the headings of a Markdown document, the section around a line, and the definitions a range needs or leaves unused |
 | C1–C10, L1–L9 | `config.lua` | configuration, lint |
 | V1–V4 | `defaults.lua` | defaults files |
 | W1–W3 | `formats.lua` | output formats |
-| I, B, S, K, G, X, F, W, O, N, P, Q, Z, T | `tests/unit/test_init.lua` | the shell, by development step (N: end event, P: viewer, Q: diagnostics, Z: ranges and sections, T: watch) |
+| I, B, S, K, G, X, F, W, O, N, P, Q, Z, T | `tests/unit/test_init.lua` | the shell, by development step (N: end event, P: viewer, Q: diagnostics, Z: ranges, sections and their notes, T: watch) |
 | H1–H7 | `tests/unit/test_health.lua` | `:checkhealth` |
-| A1–A7 | `tests/integration/` | what the plugin assumes about the real pandoc |
+| A1–A10 | `tests/integration/` | what the plugin assumes about the real pandoc, and the plugin on real documents |
 | V1–V9 | `tests/unit/test_doc.lua` | the documentation stays in sync |
 | E1–E3 | `tests/unit/test_language.lua` | no Spanish left in string literals |
 

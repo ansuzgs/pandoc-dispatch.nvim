@@ -24,6 +24,14 @@
 --       file is 'defaults file not found: <name>' (D6, D14).
 --   A8  sections.headings finds the headings pandoc finds, in order, with
 --       the same levels and ids (M2, M4).
+--   A9  On a long document (tests/fixtures/docs/tesis.md: notes of several
+--       paragraphs, lazy lines, link references with the title below,
+--       labels in another case, definitions far from their use, code that
+--       looks like a definition), each section sent as the plugin sends it
+--       (selection.slice with sections.needed) leaves no note or link
+--       reference unresolved, and pandoc warns of no note it was sent and
+--       does not use (sections.unused, selection Y7). Its headings and ids
+--       are pandoc's too (A8).
 
 local PANDOC = vim.fn.exepath(vim.env.PD_PANDOC or 'pandoc')
 local diagnose = require('pandoc_dispatch.diagnose')
@@ -186,6 +194,67 @@ suite.test_08_headings_and_ids = function(t)
   local ours = vim.tbl_map(function(h) return { level = h.level, id = h.id } end,
     require('pandoc_dispatch.sections').headings(HEADINGS_DOC))
   t.eq(ours, theirs, VERSION)
+end
+
+-- A9 ---------------------------------------------------------------------------
+local TESIS = vim.fn.readfile(vim.fs.joinpath(vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, 'S').source:sub(2))),
+  'fixtures/docs/tesis.md'))
+
+-- The text of the html outside code, lowercased.
+local function prose(html)
+  return (html:gsub('<pre.-</pre>', ''):gsub('<code>.-</code>', ''):lower())
+end
+
+suite.test_09_long_document_headings = function(t)
+  local res = pandoc({ '--from=markdown', '--to=html' }, { stdin = table.concat(TESIS, '\n') .. '\n' })
+  t.eq(res.code, 0, res.stderr)
+  local theirs = {}
+  for level, attrs in (res.stdout or ''):gmatch('<h(%d)([^>]*)>') do
+    theirs[#theirs + 1] = { level = tonumber(level), id = attrs:match('id="([^"]*)"') }
+  end
+  local ours = vim.tbl_map(function(h) return { level = h.level, id = h.id } end,
+    require('pandoc_dispatch.sections').headings(TESIS))
+  t.eq(ours, theirs, VERSION)
+end
+
+suite.test_10_every_section_resolves = function(t)
+  local sections = require('pandoc_dispatch.sections')
+  local selection = require('pandoc_dispatch.selection')
+  local labels = {}
+  for _, l in ipairs(TESIS) do
+    local label = l:match('^%[([^%]^][^%]]*)%]:')
+    if label then
+      labels[#labels + 1] = label:lower()
+    end
+  end
+  t.ok(#labels >= 5, 'the fixture has link references')
+
+  local dir = tmpdir()
+  local unused = {}
+  for _, h in ipairs(sections.headings(TESIS)) do
+    local sec = assert(sections.find_by_id(TESIS, h.id))
+    local sel = assert(selection.slice(TESIS, sec.first, sec.last, sections.needed(TESIS, sec.first, sec.last),
+      sections.unused(TESIS, sec.first, sec.last)))
+    local log = dir .. '/' .. h.id .. '.json'
+    local res = pandoc({ '--from=markdown', '--to=html', '--log=' .. log },
+      { stdin = table.concat(sel.lines, '\n') .. '\n' })
+    t.eq(res.code, 0, h.id .. ': ' .. res.stderr)
+    local text = prose(res.stdout)
+    t.ok(not text:find('[^', 1, true), h.id .. ': a note left as text\n' .. text)
+    for _, label in ipairs(labels) do
+      t.ok(not text:find('[' .. label .. ']', 1, true), h.id .. ': [' .. label .. '] left as text')
+    end
+    for _, item in ipairs(read_log(log) or {}) do
+      if item.type == 'NoteDefinedButNotUsed' then
+        unused[#unused + 1] = h.id .. ':' .. item.key .. ':' .. selection.map(sel, item.line)
+      end
+    end
+  end
+  vim.fn.delete(dir, 'rf')
+
+  -- antes (in Introducción, used in Métodos) and the notes at the end (in
+  -- Referencias, used elsewhere) go blank.
+  t.eq(unused, {}, VERSION)
 end
 
 return suite

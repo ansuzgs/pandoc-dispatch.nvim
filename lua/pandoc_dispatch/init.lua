@@ -622,8 +622,16 @@ function M.run(target_id, opts)
   local sel, stdin
   if range then
     local sel_err
-    sel, sel_err = require('pandoc_dispatch.selection').slice(
-      vim.api.nvim_buf_get_lines(buf, 0, -1, false), range[1], range[2])
+    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    -- Z29: the notes and link references it uses, in markdown.
+    local reader = cfg.readers[vim.bo[buf].filetype]
+    local extra, blank
+    if type(reader) == 'string' and reader:match('^markdown') then
+      local sections = require('pandoc_dispatch.sections')
+      extra = sections.needed(lines, range[1], range[2])
+      blank = sections.unused(lines, range[1], range[2]) -- Y7
+    end
+    sel, sel_err = require('pandoc_dispatch.selection').slice(lines, range[1], range[2], extra, blank)
     if not sel then
       notify(sel_err, vim.log.levels.ERROR)
       return

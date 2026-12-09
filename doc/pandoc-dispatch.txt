@@ -84,6 +84,29 @@ quickfix list and the diagnostics point at the lines of the document; the
 text of a pandoc warning keeps pandoc's own line numbers, which count from
 the start of what it read.
 
+                                                 *pandoc-dispatch-footnotes*
+In Markdown, notes and link references go with the range or section that
+uses them. Notes are usually defined at the end of the document
+(`[^1]: …`), and so are link references (`[pandoc]: https://pandoc.org`):
+without their definitions, pandoc would print `[^1]` as text, and with no
+warning. So:
+
+- The definitions the range uses that are outside it are sent after it,
+  in document order, with their paragraphs, and those that they use in
+  turn (a note that cites a link reference).
+- The definitions inside the range that nothing uses are sent as blank
+  lines; otherwise pandoc would warn about each one. That is the case of
+  the last section of a document, where the notes of the whole document
+  usually are.
+
+Positions still point at the document, also inside a definition sent
+after the range. Notes are numbered from 1 in each export, in the order
+pandoc reads them. Note labels are matched as written, link labels with
+any case. A definition cut by the range (it starts or ends inside it) is
+sent as it is, and only its part inside. Lines indented 4 spaces are
+read as text, not as code. Only for buffers read as Markdown: in other
+formats the range is sent as it is.
+
 `repeat` exports the same line numbers again, with their current content:
 it does not follow the text if you insert or delete lines above. If the
 document has become shorter than the range, it reports an error. To
@@ -94,8 +117,8 @@ In Markdown, `:PandocDispatch section` exports the section at the cursor:
 from the closest heading above it to the line before the next heading of
 the same or a higher level, so with its subsections. On a `## 2.1` line
 that is 2.1; on the `# 2` line, the whole chapter. It works like a range
-(the YAML block is sent too, positions point at the document), with three
-differences:
+(the YAML block and the notes are sent too, positions point at the
+document; |pandoc-dispatch-footnotes|), with three differences:
 
 - The result is named after the heading's id: `thesis.introduction.pdf`,
   the same file however the lines move, so a viewer keeps showing it.

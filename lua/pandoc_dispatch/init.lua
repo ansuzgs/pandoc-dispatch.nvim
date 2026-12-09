@@ -85,6 +85,10 @@ local function find_target(cfg, id)
   end
 end
 
+-- T9: buffers the plugin is writing itself (I5): their write does not
+-- trigger the watch.
+local saving = {}
+
 -- 5a: request (pd.Request) from a buffer.
 -- 4.5: opts = { mode = 'file'|'buffer', toggles } (default file and {}).
 ---@param buf integer
@@ -112,9 +116,14 @@ function M._request_for(buf, target_id, opts)
   end
 
   -- pandoc reads from disk: save the changes, in the context of buf.
-  vim.api.nvim_buf_call(buf, function()
+  saving[buf] = true
+  local ok, e = pcall(vim.api.nvim_buf_call, buf, function()
     vim.cmd('silent update')
   end)
+  saving[buf] = nil
+  if not ok then
+    error(e, 0)
+  end
 
   return {
     path = vim.fn.fnamemodify(name, ':p'),
@@ -236,6 +245,11 @@ end
 -- M._running is the SAME table, exposed for the tests (and for cancel).
 local running = {}
 M._running = running
+
+-- v0.3, T1–T3: watched buffers: buf → { target, mode, target_def, pending }.
+-- pending (T6): a write came while that buffer's export was running.
+---@type table<integer, { target: string, mode?: string, target_def?: pd.Target, pending: boolean }>
+local watched = {}
 
 -- P3: output path → pid of the viewer started for it. Exposed for the tests.
 local viewers = {}
@@ -414,7 +428,9 @@ end
 ---@param open boolean open the result on success (M.run decides)
 ---@param cfg pd.Config the one in force when it started
 ---@param log_path string the --log= of this export
-local function finish(buf, target_id, c, res, input, open, cfg, log_path, sel)
+---@param sel? pd.Selection the range, if any
+---@param watch? boolean started by the watch (T5, T7, T10)
+local function finish(buf, target_id, c, res, input, open, cfg, log_path, sel, watch)
   local d = require('pandoc_dispatch.diagnose').parse(res, take_log(log_path))
 
   -- N1–N4: User PandocDispatchDone, on every ending, as the LAST step (N2),
@@ -424,6 +440,7 @@ local function finish(buf, target_id, c, res, input, open, cfg, log_path, sel)
     buf = buf, input = input, target = target_id, mode = c.output and 'file' or 'buffer',
     ok = d.ok, cancelled = d.cancelled, summary = d.summary,
     range = sel and { sel.first, sel.last } or nil, -- Z4
+    watch = watch or nil, -- T10
   }
   local function done()
     -- N6: no pcall. Neovim catches and reports a failing handler itself,
@@ -468,13 +485,16 @@ local function finish(buf, target_id, c, res, input, open, cfg, log_path, sel)
   end
 
   if not d.ok then
-    vim.cmd('copen')
-    vim.cmd('wincmd p') -- copen moves the cursor; put it back where it was
+    if not watch then -- T7
+      vim.cmd('copen')
+      vim.cmd('wincmd p') -- copen moves the cursor; put it back where it was
+    end
     return done()
   end
 
   data.output = c.output -- N4: a file only on success (an old one may be there)
-  if c.output and open then
+  -- T5: a watched export opens only through a viewer.
+  if c.output and open and (not watch or (find_target(cfg, target_id) or {}).viewer) then
     open_result(target_id, c.output, cfg)
   end
   done() -- P6: after the viewer
@@ -483,8 +503,9 @@ end
 -- 5c: exports the current buffer to target_id in the background.
 -- 4.5: opts = { mode = 'file'|'open'|'buffer', toggles } (see I29–I33).
 -- v0.2: opts.range = { first, last } exports only those lines (Z1–Z6).
+-- v0.3: opts.watch, an export started by a write of a watched buffer.
 ---@param target_id string
----@param opts? { mode?: string, toggles?: table<string, boolean>, target?: pd.Target, range?: integer[] }
+---@param opts? { mode?: string, toggles?: table<string, boolean>, target?: pd.Target, range?: integer[], watch?: boolean }
 function M.run(target_id, opts)
   opts = opts or {}
   -- Fixed here: when pandoc ends, the user may be in another buffer.
@@ -558,7 +579,12 @@ function M.run(target_id, opts)
     { cwd = c.cwd, timeout = cfg.timeout, stdin = stdin },
     function(res)
       running[buf] = nil -- ALWAYS and first: success, failure, timeout or cancelled
-      finish(buf, target_id, c, res, input, open, cfg, log_path, sel)
+      finish(buf, target_id, c, res, input, open, cfg, log_path, sel, opts.watch)
+      local w = watched[buf]
+      if w and w.pending then -- T6
+        w.pending = false
+        M._export_watched(buf)
+      end
     end
   )
   if not handle then
@@ -593,6 +619,112 @@ function M.repeat_last()
   M.run(l.target, { mode = l.mode, toggles = l.toggles, target = l.target_def, range = l.range })
 end
 
+-- T4, T6: the export of a watched buffer after a write, or the pending one.
+-- In the context of buf: the pending one starts when pandoc ends, and the
+-- current buffer may be another one by then. In M: M.run, above, calls it.
+---@param buf integer
+function M._export_watched(buf)
+  local w = watched[buf]
+  if not w then
+    return
+  end
+  if running[buf] then
+    w.pending = true
+    return
+  end
+  vim.api.nvim_buf_call(buf, function()
+    M.run(w.target, { mode = w.mode, target = w.target_def, watch = true })
+  end)
+end
+
+-- T3: forgets buf and deletes its autocommands (buf may be gone already).
+---@param buf integer
+local function stop(buf)
+  watched[buf] = nil
+  local ok, aus = pcall(vim.api.nvim_get_autocmds, { group = 'pandoc_dispatch_watch', buffer = buf })
+  if ok then
+    for _, au in ipairs(aus) do
+      vim.api.nvim_del_autocmd(au.id)
+    end
+  end
+end
+
+-- T1, T2: export buf on every write. Without target_id, as its last
+-- export; with it, to that target. Calling it again changes the target.
+---@param buf? integer 0 or nil: the current buffer
+---@param target_id? string
+function M.watch(buf, target_id)
+  if buf == nil or buf == 0 then
+    buf = vim.api.nvim_get_current_buf()
+  end
+  if vim.api.nvim_buf_get_name(buf) == '' or vim.bo[buf].buftype ~= '' then
+    notify('cannot watch a buffer that is not a file', vim.log.levels.ERROR)
+    return
+  end
+  local spec
+  if target_id then
+    local cfg, err = get_config()
+    if not cfg then
+      notify(err, vim.log.levels.ERROR)
+      return
+    end
+    if not find_target(cfg, target_id) then
+      notify(('unknown target: %s'):format(target_id), vim.log.levels.ERROR)
+      return
+    end
+    spec = { target = target_id }
+  else
+    local l = last[buf]
+    if not l then
+      notify('nothing to watch: export once or give a target (:PandocDispatch watch {target})',
+        vim.log.levels.WARN)
+      return
+    end
+    if l.range then
+      notify('watch exports the whole document: give a target (:PandocDispatch watch {target})',
+        vim.log.levels.WARN)
+      return
+    end
+    spec = { target = l.target, mode = l.mode, target_def = l.target_def }
+  end
+  -- Once per buffer: watching again changes the spec, not the autocommands.
+  if not watched[buf] then
+    local group = vim.api.nvim_create_augroup('pandoc_dispatch_watch', { clear = false })
+    vim.api.nvim_create_autocmd('BufWritePost', {
+      group = group, buffer = buf,
+      callback = function()
+        if not saving[buf] then -- T9: not the write of a run
+          M._export_watched(buf)
+        end
+      end,
+    })
+    vim.api.nvim_create_autocmd({ 'BufDelete', 'BufWipeout' }, {
+      group = group, buffer = buf, callback = function() stop(buf) end,
+    })
+  end
+  spec.pending = false
+  watched[buf] = spec
+  notify(('watching: %s'):format(spec.target), vim.log.levels.INFO)
+end
+
+-- T3: stop exporting buf on write.
+---@param buf? integer 0 or nil: the current buffer
+function M.unwatch(buf)
+  if buf == nil or buf == 0 then
+    buf = vim.api.nvim_get_current_buf()
+  end
+  stop(buf)
+  notify('stopped watching', vim.log.levels.INFO)
+end
+
+-- T3: the target buf is watched with, or nil. For a statusline.
+---@param buf integer
+---@return string|nil
+function M.watching(buf)
+  local w = watched[buf]
+  return w and w.target
+end
+
 -- 5f: cancels the current buffer's export.
 -- It only sends the signal: job delivers signal = 15, diagnose marks it as
 -- cancelled and finish acts accordingly.
@@ -616,6 +748,16 @@ local subcommands = {
   ['repeat'] = function(_) M.repeat_last() end, -- 'repeat' is a reserved word in Lua
   cancel = function(_) M.cancel() end,
   run = function(args, range) M.run(args[1], { range = range }) end,
+  watch = function(args) -- T10
+    local buf = vim.api.nvim_get_current_buf()
+    if args[1] then
+      M.watch(buf, args[1])
+    elseif watched[buf] then
+      M.unwatch(buf)
+    else
+      M.watch(buf)
+    end
+  end,
 }
 
 function M.subcommand_names()
@@ -639,6 +781,9 @@ function M.command(fargs, range)
     return
   elseif range and name == 'cancel' then
     notify('cancel takes no range', vim.log.levels.WARN)
+    return
+  elseif range and name == 'watch' then -- T8
+    notify('watch exports the whole document', vim.log.levels.WARN)
     return
   end
   handler(vim.list_slice(fargs, 2), range)

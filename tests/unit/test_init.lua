@@ -271,6 +271,42 @@
 --   Z12 <Plug>(PandocDispatch) also exists in visual mode ('x'): it opens
 --       the menu with the selected lines (whole lines, whatever the kind
 --       of visual selection).
+--
+-- v0.3: exporting on save (watch).
+--
+--   T1  M.watch(buf) watches with the buffer's last export: its target, mode
+--       and synthesised target ('x'); the toggles are the last ones at each
+--       save (S3). Without one → WARN 'nothing to watch', not watching.
+--       A buffer that is not a file → ERROR, not watching. Turning it on →
+--       INFO 'watching: <target>'.
+--   T2  M.watch(buf, target_id) watches with that target (mode nil: the
+--       configured open), with or without a previous export. Watching
+--       already: it changes the target, one export per save still.
+--       Unknown target → ERROR that names it, nothing changes.
+--   T3  M.unwatch(buf) stops (INFO 'stopped watching'); other buffers go on.
+--       Deleting the buffer stops it too: no autocommand of the augroup
+--       'pandoc_dispatch_watch' is left for it. M.watching(buf) → the
+--       target id or nil.
+--   T4  Turning it on does not export. Every write of the buffer
+--       (BufWritePost) exports IT, even if it is not the current buffer
+--       (:wa). Writing a buffer that is not watched exports nothing.
+--   T5  A watched export opens its result only through the target's viewer
+--       (started once, P4); without a viewer it opens nothing, whatever
+--       open says. Buffer mode is kept: the output buffer is refreshed.
+--   T6  Writing while that buffer's export runs: no WARN, no cancel. It is
+--       marked pending and, when the export ends, it exports ONCE more,
+--       however many writes came in between.
+--   T7  A watched export that fails fills the quickfix list and the
+--       diagnostics as always, but does NOT open the quickfix window.
+--   T8  Ranges: if the last export was of a range, M.watch(buf) → WARN
+--       'watch exports the whole document', not watching. With a target,
+--       the whole document is exported. :[range]PandocDispatch watch → the
+--       same WARN.
+--   T9  The plugin's own save (I5) does not trigger the watch: a run on a
+--       modified watched buffer is ONE export, without 'already running'.
+--   T10 :PandocDispatch watch toggles; :PandocDispatch watch {target} turns
+--       it on with that target. PandocDispatchDone carries watch = true in
+--       the exports the watch started (absent in the rest).
 
 local pd = require('pandoc_dispatch')
 
@@ -3455,6 +3491,409 @@ suite.test_z_19_visual_plug_mapping = function(t)
 
   t.eq(title, ' pandoc · lines 5–7 ')
   t.eq(mode_after, 'n', 'visual mode was left')
+end
+
+
+-- v0.3: exporting on save ------------------------------------------------------------
+
+-- Writes buf as :w would, whatever the current buffer is.
+local function save(buf)
+  vim.api.nvim_buf_call(buf, function() vim.cmd('silent write') end)
+end
+
+-- Runs body(ctx) with the fake pandoc counting the exports and dumping the
+-- argv. ctx = { notes, runs() → number of exports, argv = dump path }.
+-- Every watch is stopped before the fake configuration is restored, so no
+-- late save exports with the real pandoc.
+local function with_watch(t, env, body)
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, 'p')
+  local ctx = { count = dir .. '/runs.txt', argv = dir .. '/argv.txt' }
+  function ctx.runs()
+    return vim.fn.filereadable(ctx.count) == 1 and #vim.fn.readfile(ctx.count) or 0
+  end
+  local full = vim.tbl_extend('force', { FAKE_PANDOC_RUNS = ctx.count, FAKE_PANDOC_ARGV = ctx.argv }, env or {})
+  with_fake(t, full, function(notes)
+    ctx.notes = notes
+    local ok, e = pcall(body, ctx)
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if pd.watching and pd.watching(b) then
+        pd.unwatch(b)
+      end
+    end
+    if not ok then
+      error(e, 0)
+    end
+  end)
+  vim.fn.delete(dir, 'rf')
+end
+
+-- Waits until there are n exports and buf is free, then a little longer
+-- to see that no more come. Returns the final count.
+local function settle(ctx, buf, n)
+  vim.wait(WAIT_MS, function() return ctx.runs() >= n and pd._running[buf] == nil end, 10)
+  vim.wait(400, function() return ctx.runs() > n end, 10)
+  return ctx.runs()
+end
+
+-- T1 ----------------------------------------------------------------------------------
+suite.test_t_01_watch_the_last_export = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local before, after, args, note
+  with_watch(t, {}, function(ctx)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('docx', { mode = 'file', toggles = { toc = true } })
+    t.ok(wait_free(buf), 'the export did not finish')
+    vim.fn.delete(ctx.argv)
+    pd.watch(buf)
+    note = find_note(ctx.notes, vim.log.levels.INFO, 'watching: docx')
+    before = ctx.runs()
+    save(buf)
+    after = settle(ctx, buf, before + 1)
+    args = take_argv(ctx.argv)
+  end)
+  cleanup(buf, dir)
+
+  t.ok(note, 'INFO "watching: docx"')
+  t.eq(after - before, 1, 'one export per save')
+  t.ok(args and vim.tbl_contains(args, '--to=docx'), 'the same target: ' .. vim.inspect(args))
+  t.ok(args and vim.tbl_contains(args, '--toc'), 'the same toggles: ' .. vim.inspect(args))
+end
+
+suite.test_t_02_nothing_to_watch = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local scratch = vim.api.nvim_create_buf(false, true)
+  local watching, watching_scratch, warn, err
+  with_watch(t, {}, function(ctx)
+    pd.watch(buf)
+    watching = pd.watching(buf)
+    warn = find_note(ctx.notes, vim.log.levels.WARN, 'nothing to watch')
+    pd.watch(scratch, 'html')
+    watching_scratch = pd.watching(scratch)
+    err = find_note(ctx.notes, vim.log.levels.ERROR, 'pandoc-dispatch: ')
+  end)
+  cleanup(buf, dir)
+  cleanup(scratch)
+
+  t.eq(watching, nil, 'no previous export: not watching')
+  t.ok(warn, 'WARN "nothing to watch"')
+  t.eq(watching_scratch, nil, 'a buffer that is not a file: not watching')
+  t.ok(err, 'ERROR for a buffer that is not a file')
+end
+
+-- T2 ----------------------------------------------------------------------------------
+suite.test_t_03_watch_with_a_target = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local first, second, changed, count, args
+  with_watch(t, {}, function(ctx)
+    pd.watch(buf, 'html') -- no previous export needed
+    first = pd.watching(buf)
+    pd.watch(buf, 'docx')
+    changed = pd.watching(buf)
+    save(buf)
+    count = settle(ctx, buf, 1)
+    args = take_argv(ctx.argv)
+    second = pd.watching(buf)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(first, 'html')
+  t.eq(changed, 'docx', 'watching already: the target changes')
+  t.eq(second, 'docx', 'it stays on')
+  t.eq(count, 1, 'one export per save, not one per watch call')
+  t.ok(args and vim.tbl_contains(args, '--to=docx'), vim.inspect(args))
+end
+
+suite.test_t_04_unknown_target = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local err, watching
+  with_watch(t, {}, function(ctx)
+    pd.watch(buf, 'html')
+    pd.watch(buf, 'nope')
+    err = find_note(ctx.notes, vim.log.levels.ERROR, 'nope')
+    watching = pd.watching(buf)
+  end)
+  cleanup(buf, dir)
+
+  t.ok(err, 'ERROR that names the target')
+  t.eq(watching, 'html', 'nothing changes')
+end
+
+-- T3 ----------------------------------------------------------------------------------
+suite.test_t_05_unwatch_is_per_buffer = function(t)
+  local a, _, dir_a = file_buffer('a.md', { '# A' }, 'markdown')
+  local b, _, dir_b = file_buffer('b.md', { '# B' }, 'markdown')
+  local wa, wb, note, count
+  with_watch(t, {}, function(ctx)
+    pd.watch(a, 'html')
+    pd.watch(b, 'html')
+    pd.unwatch(a)
+    wa, wb = pd.watching(a), pd.watching(b)
+    note = find_note(ctx.notes, vim.log.levels.INFO, 'stopped watching')
+    save(a)
+    count = settle(ctx, a, 0)
+  end)
+  cleanup(a, dir_a)
+  cleanup(b, dir_b)
+
+  t.eq({ wa, wb }, { nil, 'html' })
+  t.ok(note, 'INFO "stopped watching"')
+  t.eq(count, 0, 'writing a buffer no longer watched exports nothing')
+end
+
+suite.test_t_06_deleting_the_buffer_stops_it = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local left
+  with_watch(t, {}, function()
+    pd.watch(buf, 'html')
+    vim.api.nvim_buf_delete(buf, { force = true })
+    local ok, list = pcall(vim.api.nvim_get_autocmds, { group = 'pandoc_dispatch_watch' })
+    left = ok and vim.tbl_filter(function(au) return au.buffer == buf end, list) or {}
+  end)
+  cleanup(buf, dir)
+
+  t.eq(pd.watching(buf), nil)
+  t.eq(left, {}, 'no autocommand left for the deleted buffer')
+end
+
+-- T4 ----------------------------------------------------------------------------------
+suite.test_t_07_turning_it_on_does_not_export = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local other, _, dir_o = file_buffer('otro.md', { '# Otro' }, 'markdown')
+  local on, unwatched
+  with_watch(t, {}, function(ctx)
+    pd.watch(buf, 'html')
+    on = settle(ctx, buf, 0)
+    save(other)
+    unwatched = settle(ctx, other, 0)
+  end)
+  cleanup(buf, dir)
+  cleanup(other, dir_o)
+
+  t.eq(on, 0, 'watch waits for the next write')
+  t.eq(unwatched, 0, 'a buffer that is not watched exports nothing')
+end
+
+suite.test_t_08_exports_the_written_buffer_not_the_current_one = function(t)
+  -- Neovim runs BufWritePost with the written buffer as the current one,
+  -- also for :wall; the pending export, though, starts when the process
+  -- ends, whatever buffer the user is in by then.
+  local buf, _, dir = file_buffer('a.md', { '# A' }, 'markdown')
+  local other, _, dir_o = file_buffer('b.md', { '# B' }, 'markdown')
+  local args, count, started
+  with_watch(t, { FAKE_PANDOC_SLEEP = '0.3' }, function(ctx)
+    pd.watch(buf, 'html')
+    vim.api.nvim_set_current_buf(other)
+    vim.api.nvim_buf_set_lines(buf, -1, -1, false, { 'más' })
+    vim.cmd('silent wall') -- writes a.md from b.md
+    started = pd._running[buf] ~= nil
+    save(buf) -- pending: it starts when the first one ends, with b.md current
+    count = settle(ctx, buf, 2)
+    args = take_argv(ctx.argv)
+  end)
+  cleanup(buf, dir)
+  cleanup(other, dir_o)
+
+  t.ok(started, ':wall from another buffer exports the watched one')
+  t.eq(count, 2)
+  t.eq(args and args[#args], 'a.md', 'the pending export is of a.md too: ' .. vim.inspect(args))
+end
+
+-- T5 ----------------------------------------------------------------------------------
+suite.test_t_09_opens_only_through_the_viewer = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local calls, opened
+  with_viewer(t, nil, {}, function(ctx)
+    pd.watch(buf, 'html')
+    save(buf)
+    t.ok(vim.wait(WAIT_MS, function() return pd._running[buf] == nil end, 10), 'first export')
+    calls = viewer_calls(ctx.log, 1)
+    save(buf)
+    t.ok(vim.wait(WAIT_MS, function() return pd._running[buf] == nil end, 10), 'second export')
+    vim.wait(200)
+    calls = viewer_calls(ctx.log, 1)
+    opened = ctx.opened
+    pd.unwatch(buf)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(#calls, 1, 'the viewer is started once and reloads by itself')
+  t.eq(opened, {}, 'vim.ui.open is not used')
+end
+
+suite.test_t_10_without_viewer_nothing_opens = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local opened
+  with_viewer(t, nil, {}, function(ctx)
+    set_cfg('targets', nil) -- html without viewer; open = true
+    pd.watch(buf, 'html')
+    save(buf)
+    t.ok(vim.wait(WAIT_MS, function() return pd._running[buf] == nil end, 10))
+    vim.wait(200)
+    opened = ctx.opened
+    pd.unwatch(buf)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(opened, {}, 'no browser tab on every write')
+end
+
+suite.test_t_11_buffer_mode_is_kept = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  reset_out()
+  local refreshed
+  with_watch(t, HTML_OUT, function(ctx)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'buffer' })
+    t.ok(wait_free(buf), 'the first export did not finish')
+    vim.api.nvim_buf_delete(assert(out_buf('html', buf), 'precondition: the output buffer'), { force = true })
+    pd.watch(buf)
+    save(buf)
+    settle(ctx, buf, 2)
+    local ob = out_buf('html', buf)
+    refreshed = ob and vim.api.nvim_buf_get_lines(ob, 0, -1, false)
+  end)
+  reset_out()
+  cleanup(buf, dir)
+
+  t.eq(refreshed, HTML_LINES, 'the output buffer comes back with the result')
+end
+
+-- T6 ----------------------------------------------------------------------------------
+suite.test_t_12_writes_during_an_export_coalesce = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local count, warn
+  with_watch(t, { FAKE_PANDOC_SLEEP = '0.3' }, function(ctx)
+    pd.watch(buf, 'html')
+    save(buf)
+    t.ok(pd._running[buf], 'precondition: the first export is running')
+    save(buf)
+    save(buf)
+    save(buf)
+    count = settle(ctx, buf, 2)
+    warn = find_note(ctx.notes, vim.log.levels.WARN, 'already running')
+  end)
+  cleanup(buf, dir)
+
+  t.eq(count, 2, 'the running one plus ONE more for all the writes in between')
+  t.eq(warn, nil, 'no "already running" warning')
+end
+
+-- T7 ----------------------------------------------------------------------------------
+suite.test_t_13_errors_do_not_open_the_quickfix = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  reset_qf()
+  local title, size, window
+  with_watch(t, LATEX_43, function(ctx)
+    pd.watch(buf, 'html')
+    save(buf)
+    settle(ctx, buf, 1)
+    title = qf_title()
+    size = #vim.fn.getqflist()
+    window = qf_window_open()
+  end)
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(title, 'pandoc: html', 'the quickfix list is filled')
+  t.ok(size > 0, 'with the items')
+  t.eq(window, false, 'its window does not open')
+end
+
+-- T8 ----------------------------------------------------------------------------------
+suite.test_t_14_ranges_are_not_watched = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  load_plugin(t)
+  local refused, warn, with_target, args, by_command
+  with_watch(t, {}, function(ctx)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'file', range = { 8, 9 } })
+    t.ok(wait_free(buf), 'the export did not finish')
+    pd.watch(buf)
+    refused = pd.watching(buf)
+    warn = find_note(ctx.notes, vim.log.levels.WARN, 'watch exports the whole document')
+
+    vim.fn.delete(ctx.argv)
+    pd.watch(buf, 'html')
+    with_target = pd.watching(buf)
+    save(buf)
+    settle(ctx, buf, 2)
+    args = take_argv(ctx.argv)
+    pd.unwatch(buf)
+
+    for i = #ctx.notes, 1, -1 do
+      ctx.notes[i] = nil
+    end
+    vim.cmd('5,7PandocDispatch watch')
+    by_command = { pd.watching(buf), find_note(ctx.notes, vim.log.levels.WARN, 'watch exports the whole document') ~= nil }
+  end)
+  cleanup(buf, dir)
+
+  t.eq(refused, nil, 'the last export was a range: not watching')
+  t.ok(warn, 'WARN "watch exports the whole document"')
+  t.eq(with_target, 'html')
+  t.ok(args and args[#args] == 'doc.md' and args[#args - 1] == '--',
+    'with a target, the whole document: ' .. vim.inspect(args))
+  t.eq(by_command, { nil, true }, ':[range]PandocDispatch watch warns and does not watch')
+end
+
+-- T9 ----------------------------------------------------------------------------------
+suite.test_t_15_the_plugins_own_save_does_not_trigger = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local count, warn
+  with_watch(t, {}, function(ctx)
+    pd.watch(buf, 'html')
+    vim.api.nvim_buf_set_lines(buf, -1, -1, false, { 'más texto' })
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'file' }) -- saves first (I5)
+    count = settle(ctx, buf, 1)
+    warn = find_note(ctx.notes, vim.log.levels.WARN, 'already running')
+  end)
+  cleanup(buf, dir)
+
+  t.eq(count, 1, 'one export: the run, not the run plus the watch')
+  t.eq(warn, nil, show({ warn }))
+end
+
+-- T10 ---------------------------------------------------------------------------------
+suite.test_t_16_command_toggles = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  load_plugin(t)
+  local states = {}
+  with_watch(t, {}, function()
+    vim.api.nvim_set_current_buf(buf)
+    vim.cmd('PandocDispatch watch html')
+    states[1] = pd.watching(buf)
+    vim.cmd('PandocDispatch watch')
+    states[2] = pd.watching(buf) or false
+    pd.run('docx', { mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    vim.cmd('PandocDispatch watch')
+    states[3] = pd.watching(buf)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(states, { 'html', false, 'docx' }, 'on with a target, off, on with the last export')
+  t.ok(vim.tbl_contains(pd.subcommand_names(), 'watch'), 'completed like the others')
+end
+
+suite.test_t_17_the_event_says_watch = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local events
+  with_watch(t, {}, function(ctx)
+    events = done_events(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('html', { mode = 'file' })
+      t.ok(wait_free(buf), 'the export did not finish')
+      pd.watch(buf, 'html')
+      save(buf)
+      settle(ctx, buf, 2)
+    end)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(#events, 2)
+  t.eq({ events[1] and events[1].watch, events[2] and events[2].watch }, { nil, true })
 end
 
 return suite

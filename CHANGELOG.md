@@ -9,6 +9,16 @@ ways; such changes are listed under **Changed** and explained.
 
 ## [Unreleased]
 
+### Added
+
+- `:PandocDispatch watch [{target}]` exports the buffer on every write,
+  until it is run again. Off by default and per buffer. Writes during an
+  export coalesce into one more export; the result opens only through the
+  target's `viewer`, and errors do not open the quickfix window
+  (`:help pandoc-dispatch-watch`). From Lua: `watch()`, `unwatch()` and
+  `watching()`. `PandocDispatchDone` carries `watch = true` for these
+  exports.
+
 ## [0.2.1] - 2026-12-09
 
 ### Added

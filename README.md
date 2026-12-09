@@ -16,6 +16,8 @@ format, pick where the result goes.
   buffer, next to the text that caused them.
 - A viewer per target that is opened once and reloads itself (zathura,
   sioyek…) instead of a new window on every export.
+- Export on every write, per buffer and only when you turn it on
+  (`:PandocDispatch watch`): with that viewer, a live preview.
 - A `PandocDispatchDone` event when an export ends, to hook your own
   steps: copy the PDF somewhere, chain another export.
 - No dependencies: Neovim ≥ 0.12 and pandoc ≥ 3.0. CI tests Neovim 0.12.0

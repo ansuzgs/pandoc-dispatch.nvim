@@ -36,6 +36,11 @@ Requirements: Neovim 0.12 or later and pandoc 3.0 or later. A PDF engine
 :PandocDispatch repeat          Repeat the last export of this buffer: same
                                 target, mode, toggles and range.
 :PandocDispatch cancel          Stop the export running in this buffer.
+:PandocDispatch watch           Export this buffer on every write, as its
+                                last export; again, stop. See
+                                |pandoc-dispatch-watch|.
+:PandocDispatch watch {target}  Export this buffer to {target} on every
+                                write.
 :[range]PandocDispatch run {target}
                                 Export only the lines of [range], for
                                 example a visual selection: `:'<,'>`.
@@ -74,6 +79,44 @@ the start of what it read.
 `repeat` exports the same line numbers again, with their current content:
 it does not follow the text if you insert or delete lines above. If the
 document has become shorter than the range, it reports an error.
+
+                                                     *pandoc-dispatch-watch*
+`:PandocDispatch watch` exports the buffer every time it is written, which
+together with a viewer that reloads by itself (|pandoc-dispatch-viewer|)
+gives a live preview: >vim
+    :PandocDispatch run pdf      " export once; zathura opens
+    :PandocDispatch watch        " from now on, every :w updates the PDF
+    :PandocDispatch watch        " stop
+<
+It is off until you turn it on, and it is per buffer: writing other
+buffers exports nothing. Turning it on does not export; the next write
+does. Without {target} it uses the last export of the buffer: its target
+and mode, with the toggles of the last export at each write. With
+{target} it uses that one, and on a buffer already watched it changes the
+target. It does not follow a range, since lines move as you edit: after
+an export of a range, give a {target} to watch the whole document.
+
+An export started by a write differs from one you start in two ways:
+
+- It opens its result only through the target's `viewer`, which is
+  started once. Without a viewer it opens nothing, whatever `open` says,
+  so a browser tab does not open on every write. To a buffer, the output
+  buffer is refreshed as usual.
+- On error the quickfix list and the diagnostics are filled, but the
+  quickfix window does not open.
+
+If you write while pandoc is still at work, the export is not cancelled:
+when it ends, the buffer is exported once more, however many writes came
+in between. Unsaved changes written by `run` itself do not count as a
+write.
+
+The same from Lua, for example to watch every file of a project: >lua
+    require('pandoc_dispatch').watch(buf, 'pdf')  -- buf 0: the current one
+    require('pandoc_dispatch').unwatch(buf)
+    require('pandoc_dispatch').watching(buf)      -- 'pdf', or nil
+<
+`watching()` fits in a statusline. The `PandocDispatchDone` event says
+which exports were started by a write (`watch`, see |pandoc-dispatch-events|).
 
 Progress is reported as a |progress-message|: "exporting…" while pandoc
 runs, then "ok", the number of warnings, or a short summary of the error.
@@ -354,6 +397,9 @@ The details are in `ev.data` (see |nvim_create_autocmd()|):
     cancelled   Whether the export was cancelled (|:PandocDispatch| cancel).
     summary     The text of the progress message: `ok`, `2 warnings`,
                 `LaTeX error`…
+    range       `{ first, last }` for an export of a range; otherwise nil.
+    watch       true for an export started by a write of a watched
+                buffer (|pandoc-dispatch-watch|); otherwise nil.
 
 Copy every PDF to another folder: >lua
     vim.api.nvim_create_autocmd('User', {

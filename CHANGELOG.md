@@ -9,6 +9,8 @@ ways; such changes are listed under **Changed** and explained.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
 ### Added
 
 - `User PandocDispatchDone` autocommand at the end of every export that
@@ -67,5 +69,6 @@ First public version.
   and the configuration (unknown keys, duplicated and reserved keys).
 - Vim help file `:help pandoc-dispatch`.
 
-[Unreleased]: https://github.com/ansuzgs/pandoc-dispatch.nvim/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ansuzgs/pandoc-dispatch.nvim/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ansuzgs/pandoc-dispatch.nvim/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ansuzgs/pandoc-dispatch.nvim/releases/tag/v0.1.0

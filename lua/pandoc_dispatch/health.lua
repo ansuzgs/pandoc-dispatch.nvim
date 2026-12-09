@@ -9,16 +9,16 @@ local M = {}
 local function check_writers(cfg)
   local set, err = require('pandoc_dispatch').output_formats(cfg.cmd)
   if not set then
-    vim.health.warn('no se pudo obtener la lista de formatos: ' .. err)
+    vim.health.warn('could not get the list of formats: ' .. err)
     return
   end
   local unknown = require('pandoc_dispatch.formats').unknown(cfg.targets, set)
   for _, target in ipairs(unknown) do
-    vim.health.warn(("destino %s: tu pandoc no tiene el writer '%s'"):format(target.id, target.writer),
-      { 'Mira los que tiene con: pandoc --list-output-formats' })
+    vim.health.warn(("target %s: your pandoc has no writer '%s'"):format(target.id, target.writer),
+      { 'See the ones it has with: pandoc --list-output-formats' })
   end
   if #unknown == 0 then
-    vim.health.ok(('%d destinos, todos con writer conocido'):format(#cfg.targets))
+    vim.health.ok(('%d targets, all with a known writer'):format(#cfg.targets))
   end
 end
 
@@ -26,9 +26,9 @@ end
 local function check_pandoc(cfg)
   vim.health.start('pandoc')
   if vim.fn.executable(cfg.cmd) ~= 1 then
-    vim.health.error(cfg.cmd .. ' no es ejecutable', {
-      'Instala pandoc (Fedora: sudo dnf install pandoc)',
-      'o apunta cmd a él en vim.g.pandoc_dispatch',
+    vim.health.error(cfg.cmd .. ' is not executable', {
+      'Install pandoc (Fedora: sudo dnf install pandoc)',
+      'or point cmd to it in vim.g.pandoc_dispatch',
     })
     return
   end
@@ -41,7 +41,7 @@ end
 
 ---@param cfg pd.Config
 local function check_pdf_engine(cfg)
-  vim.health.start('Motor de PDF')
+  vim.health.start('PDF engine')
   if vim.fn.executable(cfg.pdf_engine) == 1 then
     vim.health.ok(vim.fn.exepath(cfg.pdf_engine))
     return
@@ -51,10 +51,10 @@ local function check_pdf_engine(cfg)
     has_pdf = has_pdf or target.writer == 'pdf'
   end
   if has_pdf then
-    vim.health.warn(cfg.pdf_engine .. ' no encontrado: las exportaciones a PDF fallarán',
-      { 'Instálalo o cambia pdf_engine en vim.g.pandoc_dispatch' })
+    vim.health.warn(cfg.pdf_engine .. ' not found: PDF exports will fail',
+      { 'Install it or change pdf_engine in vim.g.pandoc_dispatch' })
   else
-    vim.health.info(cfg.pdf_engine .. ' no encontrado (no hay destinos PDF)')
+    vim.health.info(cfg.pdf_engine .. ' not found (there are no PDF targets)')
   end
 end
 
@@ -62,13 +62,13 @@ function M.check()
   local config = require('pandoc_dispatch.config')
   local user = vim.g.pandoc_dispatch
   -- H4: with an invalid configuration the other sections use the defaults;
-  -- the error shows up in the Configuración section.
+  -- the error shows up in the Configuration section.
   local cfg = config.resolve(user) or config.defaults
 
   check_pandoc(cfg)
   check_pdf_engine(cfg)
 
-  vim.health.start('Configuración')
+  vim.health.start('Configuration')
   for _, entry in ipairs(config.lint(user)) do
     vim.health[entry.level](entry.msg) -- lint levels are vim.health's
   end

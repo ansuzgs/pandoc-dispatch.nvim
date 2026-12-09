@@ -19,12 +19,12 @@
 --         target:      '   ' .. key .. '  ' .. label
 --         mode:        '   ' .. key .. '  ' .. text of the mode
 --       An empty line between the toggles section and the one below.
---   R2  Titles of the toggles section: root → 'Conmutadores  (-)';
---       toggles → 'Conmutadores: pulsa una tecla'; group → 'Conmutadores'.
---   R3  Lower section: in root and toggles, title 'Exportar' and one target
---       per line (catalog order) and, last, 'x  Otro formato…' (7.3, with
+--   R2  Titles of the toggles section: root → 'Toggles  (-)';
+--       toggles → 'Toggles: press a key'; group → 'Toggles'.
+--   R3  Lower section: in root and toggles, title 'Export' and one target
+--       per line (catalog order) and, last, 'x  Other format…' (7.3, with
 --       its Key like any target); in group, title = label of the target
---       and the modes f 'a fichero', o 'a fichero y abrir', b 'a buffer'.
+--       and the modes f 'to file', o 'to file and open', b 'to buffer'.
 --   R4  Highlights:
 --         PandocDispatchTitle  the text of the title (without the leading space)
 --         PandocDispatchKey    the key (1 character, col 3)
@@ -38,13 +38,13 @@
 --   R7  render modifies none of its arguments.
 --   R9  (7.4) help: instead of the two sections, three, separated by an
 --       empty line:
---         ' Ayuda  (? o <BS> para volver)' and the items
---             - 'cambiar un conmutador', . 'repetir la última exportación',
---             x 'otro formato de pandoc', q 'cerrar'
---         ' Conmutadores' and one item per toggle: its flag, plus
+--         ' Help  (? or <BS> to go back)' and the items
+--             - 'switch a toggle', . 'repeat the last export',
+--             x 'another pandoc format', q 'close'
+--         ' Toggles' and one item per toggle: its flag, plus
 --             ' + --standalone' if needs_standalone.
---         ' Destinos' and one item per target: writer .. ' → .' .. ext, plus
---             ' (binario)' if binary, ' · -d ' .. defaults if it has defaults.
+--         ' Targets' and one item per target: writer .. ' → .' .. ext, plus
+--             ' (binary)' if binary, ' · -d ' .. defaults if it has defaults.
 --       At the end (8.1), an empty line and the title ':help pandoc-dispatch'.
 --       Highlights as in R4: Title on titles, Key on keys; no On and no
 --       Inapt.
@@ -63,16 +63,16 @@ local HL = {
 
 -- R2
 local TOGGLES_TITLE = {
-  root = 'Conmutadores  (-)',
-  toggles = 'Conmutadores: pulsa una tecla',
-  group = 'Conmutadores',
+  root = 'Toggles  (-)',
+  toggles = 'Toggles: press a key',
+  group = 'Toggles',
 }
 
 -- R3: an array, not a { f = … } table: the order of the lines matters.
 local MODES = {
-  { key = 'f', text = 'a fichero' },
-  { key = 'o', text = 'a fichero y abrir' },
-  { key = 'b', text = 'a buffer' },
+  { key = 'f', text = 'to file' },
+  { key = 'o', text = 'to file and open' },
+  { key = 'b', text = 'to buffer' },
 }
 
 -- Fixed columns of the R1 format (bytes, starting at 0):
@@ -128,21 +128,21 @@ function M.render(state, catalog, applies)
   -- R9: help replaces the two sections. It comes from the catalog, so it
   -- also explains the targets and toggles the user has added.
   if state.screen == 'help' then
-    title('Ayuda  (? o <BS> para volver)')
-    item('-', 'cambiar un conmutador')
-    item('.', 'repetir la última exportación')
-    item('x', 'otro formato de pandoc')
-    item('q', 'cerrar')
+    title('Help  (? or <BS> to go back)')
+    item('-', 'switch a toggle')
+    item('.', 'repeat the last export')
+    item('x', 'another pandoc format')
+    item('q', 'close')
     add('')
-    title('Conmutadores')
+    title('Toggles')
     for _, toggle in ipairs(catalog.toggles) do
       item(toggle.key, toggle.flag .. (toggle.needs_standalone and ' + --standalone' or ''))
     end
     add('')
-    title('Destinos')
+    title('Targets')
     for _, t in ipairs(catalog.targets) do
       item(t.key, t.writer .. ' → .' .. t.ext
-        .. (t.binary and ' (binario)' or '')
+        .. (t.binary and ' (binary)' or '')
         .. (t.defaults and (' · -d ' .. t.defaults) or ''))
     end
     add('')
@@ -176,11 +176,11 @@ function M.render(state, catalog, applies)
       item(mode.key, mode.text, nil, mode.key == 'b' and target.binary) -- R5
     end
   else
-    title('Exportar')
+    title('Export')
     for _, t in ipairs(catalog.targets) do
       item(t.key, t.label)
     end
-    item('x', 'Otro formato…') -- R3, 7.3
+    item('x', 'Other format…') -- R3, 7.3
   end
 
   return { lines = lines, highlights = highlights }

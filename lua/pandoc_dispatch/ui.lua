@@ -18,7 +18,7 @@
 --       modifiable = false.
 --   U2  Floating window: relative = 'editor', centred, style = 'minimal',
 --       border = 'rounded' (explicit: otherwise 'winborder' decides), title
---       ' pandoc ' and footer ' q salir · ? ayuda '. It takes the focus.
+--       ' pandoc ' and footer ' q quit · ? help '. It takes the focus.
 --   U3  Height = number of lines. Width = the widest line ON SCREEN
 --       (vim.fn.strdisplaywidth) + 2.
 --   U4  Paints the lines of render and one extmark per highlight, in the
@@ -101,7 +101,7 @@ function M.open(opts)
     style = 'minimal',
     border = 'rounded',
     title = ' pandoc ',
-    footer = ' q salir · ? ayuda ',
+    footer = ' q quit · ? help ',
   })
 
   local group = vim.api.nvim_create_augroup('pandoc_dispatch_menu', { clear = true })

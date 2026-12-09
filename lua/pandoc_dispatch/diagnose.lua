@@ -14,14 +14,14 @@
 --       A line that does NOT start with a space opens a new warning; one
 --       that does continues the previous one (joined with a space, without
 --       the leading spaces). A leading '[WARNING] ' is removed.
---       summary = '1 aviso' or 'N avisos'.
---   D5  Signal: code 124 → 'tiempo agotado' (vim.system's timeout); any
---       other code → 'cancelado', with items = {} (the user asked for it).
+--       summary = '1 warning' or 'N warnings'.
+--   D5  Signal: code 124 → 'timed out' (vim.system's timeout); any
+--       other code → 'cancelled', with items = {} (the user asked for it).
 --   D6  Non-zero code, no signal; summary by code:
---         43 → 'error de LaTeX'
---         47 → 'motor de PDF no encontrado'
---          6 → 'opción no válida'
---          N → 'pandoc salió con código N'
+--         43 → 'LaTeX error'
+--         47 → 'PDF engine not found'
+--          6 → 'invalid option'
+--          N → 'pandoc exited with code N'
 --   D7  Items of an error (D5 timeout and D6):
 --       - the first one is { type = 'E' } with the most useful stderr line:
 --         with 43, the first that starts with '! ' (without the '! ');
@@ -29,7 +29,7 @@
 --       - then, the remaining stderr lines as { type = '' }, in order,
 --         without leading spaces and without repeating the one already
 --         used in the first item.
---   D8  cancelled = true only in the 'cancelado' case of D5; false in all
+--   D8  cancelled = true only in the 'cancelled' case of D5; false in all
 --       others (timeout included). Callers must not infer it from the
 --       summary, which is text for the user.
 --   D9  log: the entries of pandoc's JSON log, already decoded (or nil).
@@ -50,15 +50,15 @@
 --   D12 Only with 43: the prefix of a package's continuation lines,
 --       '(babel)   ', is removed.
 --   D13 Only with 43: after the E come items { type = 'I' } with actions:
---       - "File `X' not found" → "falta X: sudo dnf install 'tex(X)'
---         (TeX Live: tlmgr search --global --file X)"; summary 'falta X'.
---       - "babel Error: Unknown option 'L'" → "falta el idioma L de babel:
---         sudo dnf install 'tex(L.ldf)'"; summary 'falta el idioma L'.
---       - "Undefined control sequence" → "comando LaTeX desconocido: mira la
---         línea N del .tex" (N from the first 'l.N …'; without it, without
---         "la línea N"); summary 'comando LaTeX desconocido'.
---       - Always, the last one: 'exporta a LaTeX (tecla l) con los mismos
---         conmutadores para ver el .tex'.
+--       - "File `X' not found" → "missing X: sudo dnf install 'tex(X)'
+--         (TeX Live: tlmgr search --global --file X)"; summary 'missing X'.
+--       - "babel Error: Unknown option 'L'" → "missing babel language L:
+--         sudo dnf install 'tex(L.ldf)'"; summary 'missing language L'.
+--       - "Undefined control sequence" → "unknown LaTeX command: see line
+--         N of the .tex" (N from the first 'l.N …'; without it, without
+--         "see line N"); summary 'unknown LaTeX command'.
+--       - Always, the last one: 'export to LaTeX (key l) with the same
+--         toggles to see the .tex'.
 --       Order of the items: E, I actions, '' context.
 --   D14 With any code: 'HasCallStack backtrace:' and everything after it
 --       is Haskell noise and is dropped. "X: withBinaryFile: does
@@ -82,9 +82,9 @@ end
 
 -- D6: summary of pandoc's known exit codes.
 local SUMMARY = {
-  [6] = 'opción no válida',
-  [43] = 'error de LaTeX',
-  [47] = 'motor de PDF no encontrado',
+  [6] = 'invalid option',
+  [43] = 'LaTeX error',
+  [47] = 'PDF engine not found',
 }
 
 -- D4: an indented line continues the previous warning; otherwise it opens a new one.
@@ -148,11 +148,11 @@ local function clean_tex(ls)
   return out
 end
 
-local EXPORT_TEX = 'exporta a LaTeX (tecla l) con los mismos conmutadores para ver el .tex'
+local EXPORT_TEX = 'export to LaTeX (key l) with the same toggles to see the .tex'
 
 -- D13: from the main line of a LaTeX error to what the user can do.
 -- Returns the actions (the generic one always last) and a summary more
--- useful than 'error de LaTeX', or nil if the error is not a known one.
+-- useful than 'LaTeX error', or nil if the error is not a known one.
 ---@param text string the main line, without '! '
 ---@param ls string[] the lines, already cleaned (to look for 'l.N')
 ---@return string[] actions
@@ -161,18 +161,18 @@ local function tex_actions(text, ls)
   local file = text:match("File `(.-)' not found")
   if file then
     return {
-      ("falta %s: sudo dnf install 'tex(%s)' (TeX Live: tlmgr search --global --file %s)")
+      ("missing %s: sudo dnf install 'tex(%s)' (TeX Live: tlmgr search --global --file %s)")
         :format(file, file, file),
       EXPORT_TEX,
-    }, 'falta ' .. file
+    }, 'missing ' .. file
   end
 
   local lang = text:match("babel Error: Unknown option '(.-)'")
   if lang then
     return {
-      ("falta el idioma %s de babel: sudo dnf install 'tex(%s.ldf)'"):format(lang, lang),
+      ("missing babel language %s: sudo dnf install 'tex(%s.ldf)'"):format(lang, lang),
       EXPORT_TEX,
-    }, 'falta el idioma ' .. lang
+    }, 'missing language ' .. lang
   end
 
   if text:find('Undefined control sequence', 1, true) then
@@ -180,11 +180,11 @@ local function tex_actions(text, ls)
     for _, l in ipairs(ls) do
       where = where or l:match('^l%.(%d+)')
     end
-    local action = 'comando LaTeX desconocido'
+    local action = 'unknown LaTeX command'
     if where then
-      action = ('%s: mira la línea %s del .tex'):format(action, where)
+      action = ('%s: see line %s of the .tex'):format(action, where)
     end
-    return { action, EXPORT_TEX }, 'comando LaTeX desconocido'
+    return { action, EXPORT_TEX }, 'unknown LaTeX command'
   end
 
   return { EXPORT_TEX }, nil
@@ -266,9 +266,9 @@ function M.parse(res, log)
     if n == 0 then
       summary = 'ok'
     elseif n == 1 then
-      summary = '1 aviso'
+      summary = '1 warning'
     else
-      summary = n .. ' avisos'
+      summary = n .. ' warnings'
     end
     return { ok = true, summary = summary, items = items, cancelled = false }
   end
@@ -277,16 +277,16 @@ function M.parse(res, log)
   local summary
   if res.signal ~= 0 then
     if res.code ~= 124 then
-      return { ok = false, summary = 'cancelado', items = {}, cancelled = true } -- D8
+      return { ok = false, summary = 'cancelled', items = {}, cancelled = true } -- D8
     end
-    summary = 'tiempo agotado'
+    summary = 'timed out'
   else
     -- D6
-    summary = SUMMARY[res.code] or ('pandoc salió con código %d'):format(res.code)
+    summary = SUMMARY[res.code] or ('pandoc exited with code %d'):format(res.code)
     -- D14: 'pandoc: X.yaml: withBinaryFile: does not exist (…)'
     local missing = (ls[1] or ''):match('^pandoc: (.-%.ya?ml): withBinaryFile: does not exist')
     if missing then
-      summary = 'defaults file no encontrado: ' .. missing
+      summary = 'defaults file not found: ' .. missing
     end
     if res.code == 43 then
       ls = clean_tex(ls) -- D11, D12: BEFORE choosing the main line

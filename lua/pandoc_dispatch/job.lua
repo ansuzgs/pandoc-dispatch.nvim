@@ -47,7 +47,7 @@ function M.run(cmd, opts, on_done)
   -- J3: if the executable does not exist, vim.system throws (ENOENT).
   local ok, obj = pcall(vim.system, cmd, sys_opts, on_exit)
   if not ok then
-    return nil, ('no se pudo lanzar %s: %s'):format(cmd[1], obj)
+    return nil, ('could not start %s: %s'):format(cmd[1], obj)
   end
 
   -- J2: the handle, without waiting for the process to end.

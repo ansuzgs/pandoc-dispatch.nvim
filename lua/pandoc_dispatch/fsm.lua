@@ -27,7 +27,7 @@
 --   F5  group, 'f' / 'o' / 'b' → closed, with action run (mode file / open /
 --       buffer) and a COPY of toggles.
 --   F6  group of a binary target, 'b' → stays in group; warn that mentions
---       "binario".
+--       "binary".
 --   F7  'q' or '<Esc>' on any screen → closed, close.
 --   F8  '<BS>' in toggles or group → root, none. In root → root, none.
 --   F9  root, '.' → closed, repeat. root, '?' → help, none (7.4).
@@ -81,7 +81,7 @@ end
 
 -- F10
 local function unknown(key)
-  return { kind = 'warn', msg = ('la tecla %s no hace nada aquí'):format(key) }
+  return { kind = 'warn', msg = ('the key %s does nothing here'):format(key) }
 end
 
 ---@param toggles? table<string, boolean>
@@ -131,7 +131,7 @@ local function step_group(state, key, catalog)
   local target = find_by(catalog.targets, 'id', state.target)
   if mode == 'buffer' and target and target.binary then -- F6
     return new_state('group', state.toggles, state.target),
-      { kind = 'warn', msg = ('%s es binario: no se puede mandar a un buffer'):format(state.target) }
+      { kind = 'warn', msg = ('%s is binary: it cannot go to a buffer'):format(state.target) }
   end
 
   -- F5: the action carries its own copy; the UI may keep it or change it.

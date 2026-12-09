@@ -92,40 +92,40 @@ M.applies = applies
 ---@return string|nil err
 function M.build(req, targets, toggles)
   if req.path:sub(1, 1) ~= '/' then
-    return nil, ('la ruta debe ser absoluta: %s'):format(req.path)
+    return nil, ('the path must be absolute: %s'):format(req.path)
   end
 
   if req.mode ~= 'file' and req.mode ~= 'buffer' then
-    return nil, ('modo desconocido: %s'):format(tostring(req.mode))
+    return nil, ('unknown mode: %s'):format(tostring(req.mode))
   end
 
   local target = find_by_id(targets, req.target_id)
   if not target then
-    return nil, ('destino desconocido: %s'):format(req.target_id)
+    return nil, ('unknown target: %s'):format(req.target_id)
   end
 
   if req.mode == 'buffer' and target.binary then
-    return nil, ('%s es binario: no se puede exportar a un buffer'):format(target.id)
+    return nil, ('%s is binary: it cannot be exported to a buffer'):format(target.id)
   end
 
   if target.writer == 'pdf' and type(req.pdf_engine) ~= 'string' then
-    return nil, 'falta pdf_engine para exportar a pdf'
+    return nil, 'exporting to pdf needs pdf_engine'
   end
 
   local dir, name = split_path(req.path)
   if name == '' then
-    return nil, ('la ruta no tiene nombre de fichero: %s'):format(req.path)
+    return nil, ('the path has no file name: %s'):format(req.path)
   end
   local out_name = strip_ext(name) .. '.' .. target.ext
   local reader = req.readers[req.filetype]
 
   if req.mode == 'file' and out_name == name then
-    return nil, ('la salida sobrescribiría la entrada: %s'):format(name)
+    return nil, ('the output would overwrite the input: %s'):format(name)
   end
 
   for id in pairs(req.toggles) do
     if not find_by_id(toggles, id) then
-      return nil, ('conmutador desconocido: %s'):format(id)
+      return nil, ('unknown toggle: %s'):format(id)
     end
   end
 

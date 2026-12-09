@@ -44,19 +44,19 @@ local function on_row(hls, row)
 end
 
 local ROOT_LINES = {
-  ' Conmutadores  (-)',
-  '   s  [ ] Documento completo',
-  '   t  [ ] Tabla de contenidos',
-  '   n  [ ] Numerar secciones',
-  '   c  [ ] Citas (citeproc)',
+  ' Toggles  (-)',
+  '   s  [ ] Standalone',
+  '   t  [ ] Table of contents',
+  '   n  [ ] Number sections',
+  '   c  [ ] Citations (citeproc)',
   '',
-  ' Exportar',
+  ' Export',
   '   h  HTML',
   '   p  PDF',
   '   d  Word (docx)',
   '   m  Markdown (GFM)',
   '   l  LaTeX (.tex)',
-  '   x  Otro formato…', -- 7.3
+  '   x  Other format…', -- 7.3
 }
 
 local suite = {}
@@ -72,14 +72,14 @@ suite.test_02_root_full_highlighting = function(t)
   local render, catalog, applies = load(t)
   local out = render.render(state('root', { toc = true }), catalog, applies)
 
-  t.eq(out.lines[3], '   t  [x] Tabla de contenidos')
+  t.eq(out.lines[3], '   t  [x] Table of contents')
   t.eq(sorted(out.highlights), sorted({
-    { 0, 1, 18, TITLE },
+    { 0, 1, 13, TITLE },
     { 1, 3, 4, KEY },
     { 2, 3, 4, KEY }, { 2, 6, 9, ON },
     { 3, 3, 4, KEY },
     { 4, 3, 4, KEY },
-    { 6, 1, 9, TITLE },
+    { 6, 1, 7, TITLE },
     { 7, 3, 4, KEY },
     { 8, 3, 4, KEY },
     { 9, 3, 4, KEY },
@@ -92,7 +92,7 @@ end
 suite.test_03_false_is_off = function(t)
   local render, catalog, applies = load(t)
   local out = render.render(state('root', { toc = false }), catalog, applies)
-  t.eq(out.lines[3], '   t  [ ] Tabla de contenidos')
+  t.eq(out.lines[3], '   t  [ ] Table of contents')
   t.eq(on_row(out.highlights, 2), { { 2, 3, 4, KEY } }, 'a false gets no On')
 end
 
@@ -101,7 +101,7 @@ suite.test_04_toggles_changes_the_title = function(t)
   local render, catalog, applies = load(t)
   local out = render.render(state('toggles'), catalog, applies)
   local expected = vim.deepcopy(ROOT_LINES)
-  expected[1] = ' Conmutadores: pulsa una tecla'
+  expected[1] = ' Toggles: press a key'
   t.eq(out.lines, expected)
   t.eq(on_row(out.highlights, 0), { { 0, 1, #expected[1], TITLE } })
 end
@@ -112,16 +112,16 @@ suite.test_05_md_group_toggle_that_does_not_apply = function(t)
   local out = render.render(state('group', { number_sections = true }, 'md'), catalog, applies)
 
   t.eq(out.lines, {
-    ' Conmutadores',
-    '   s  [ ] Documento completo',
-    '   t  [ ] Tabla de contenidos',
-    '   n  [x] Numerar secciones',
-    '   c  [ ] Citas (citeproc)',
+    ' Toggles',
+    '   s  [ ] Standalone',
+    '   t  [ ] Table of contents',
+    '   n  [x] Number sections',
+    '   c  [ ] Citations (citeproc)',
     '',
     ' Markdown (GFM)',
-    '   f  a fichero',
-    '   o  a fichero y abrir',
-    '   b  a buffer',
+    '   f  to file',
+    '   o  to file and open',
+    '   b  to buffer',
   })
   -- number_sections does not apply to gfm: whole line Inapt, no Key or On.
   t.eq(on_row(out.highlights, 3), { { 3, 0, #out.lines[4], INAPT } })
@@ -134,7 +134,7 @@ suite.test_06_pdf_group_buffer_greyed_out = function(t)
   local pdf = render.render(state('group', {}, 'pdf'), catalog, applies)
   local html = render.render(state('group', {}, 'html'), catalog, applies)
 
-  t.eq(pdf.lines[10], '   b  a buffer')
+  t.eq(pdf.lines[10], '   b  to buffer')
   t.eq(on_row(pdf.highlights, 9), { { 9, 0, #pdf.lines[10], INAPT } }, 'pdf is binary')
   t.eq(on_row(html.highlights, 9), { { 9, 3, 4, KEY } }, 'html is not binary')
 end
@@ -191,13 +191,13 @@ suite.test_11_bytes_with_accents = function(t)
     got[#got + 1] = { h[4], text(h) }
   end
   t.eq(got, {
-    { TITLE, 'Conmutadores' },
+    { TITLE, 'Toggles' },
     { KEY, 'i' },
     { ON, '[x]' },
     { TITLE, 'Exportación EPUB' },
     { KEY, 'f' },
     { KEY, 'o' },
-    { INAPT, '   b  a buffer' },
+    { INAPT, '   b  to buffer' },
   })
 end
 
@@ -244,22 +244,22 @@ end
 
 -- R9 (7.4) ---------------------------------------------------------------------------
 local HELP_LINES = {
-  ' Ayuda  (? o <BS> para volver)',
-  '   -  cambiar un conmutador',
-  '   .  repetir la última exportación',
-  '   x  otro formato de pandoc',
-  '   q  cerrar',
+  ' Help  (? or <BS> to go back)',
+  '   -  switch a toggle',
+  '   .  repeat the last export',
+  '   x  another pandoc format',
+  '   q  close',
   '',
-  ' Conmutadores',
+  ' Toggles',
   '   s  --standalone',
   '   t  --toc + --standalone',
   '   n  --number-sections',
   '   c  --citeproc',
   '',
-  ' Destinos',
+  ' Targets',
   '   h  html → .html',
-  '   p  pdf → .pdf (binario)',
-  '   d  docx → .docx (binario)',
+  '   p  pdf → .pdf (binary)',
+  '   d  docx → .docx (binary)',
   '   m  gfm → .gfm.md',
   '   l  latex → .latex.tex',
   '',

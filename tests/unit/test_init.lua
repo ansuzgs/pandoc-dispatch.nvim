@@ -29,7 +29,7 @@
 --   I11 While it lasts, M._running[buf] holds the handle; when it ends (well,
 --       badly or by timeout) it is removed.
 --   I12 If there is already an export in that buffer → vim.notify WARN that
---       mentions "curso", and no other one starts.
+--       mentions "already running", and no other one starts.
 --   I13 Error from _command_for → vim.notify ERROR with the prefix
 --       'pandoc-dispatch: ' and the message; nothing starts.
 --   I14 Missing executable → vim.notify ERROR that mentions checkhealth;
@@ -40,7 +40,7 @@
 --
 -- Step 5d: progress with nvim_echo({…}, …, { kind = 'progress' }).
 --
---   I15 On start: status 'running', text '<target>: exportando…',
+--   I15 On start: status 'running', text '<target>: exporting…',
 --       id 'pandoc_dispatch.<buf>', title 'pandoc', source 'pandoc_dispatch'.
 --   I16 At the end, the SAME id becomes 'success' (diagnose ok) or 'failed',
 --       with text '<target>: <diagnose summary>'. Cancelled → 'failed'.
@@ -71,7 +71,7 @@
 --
 --   I25 Cancels (kill 15) the export of the CURRENT buffer; those of other
 --       buffers go on. job, diagnose and finish do the rest.
---   I26 No export in that buffer → vim.notify INFO that says "no hay".
+--   I26 No export in that buffer → vim.notify INFO that says "no export running".
 --   I27 cancel does NOT free M._running[buf]: only on_done does. Otherwise
 --       an immediate run would start another process and the late on_done
 --       of the cancelled one would delete the new handle.
@@ -86,7 +86,7 @@
 --       reach pandoc's argv.
 --   I31 Opening the result: mode 'open' → always; 'file' → never; without
 --       mode → whatever the configured open says (the default).
---   I32 Unknown mode → ERROR "modo desconocido" and no process.
+--   I32 Unknown mode → ERROR "unknown mode" and no process.
 --   I33 M.open() opens the menu (ui.open) and its actions go to M.run
 --       (run) or M.repeat_last (repeat). Since 7.4 '?' is a menu screen:
 --       neither action nor notification. :PandocDispatch without arguments opens the menu.
@@ -115,8 +115,8 @@
 --   S3  M.run without opts.toggles uses the buffer's saved toggles.
 --   S4  M.repeat_last() = M.run(target, { mode, toggles }) with what is saved
 --       for the CURRENT buffer, without opening the menu.
---   S5  Nothing saved → vim.notify INFO "no hay ninguna exportación
---       anterior…", and no process.
+--   S5  Nothing saved → vim.notify INFO "no previous export…", and no
+--       process.
 --   S6  What is saved is a COPY: modifying the toggles table that was
 --       passed afterwards does not change it.
 --   S7  Each buffer has its own.
@@ -127,7 +127,7 @@
 --       and the job.
 --   K2  The targets and toggles of vim.g are used in the menu, in argv and in
 --       buffer mode: a new target is exported with its key.
---   K3  Invalid configuration → vim.notify ERROR "configuración inválida: …"
+--   K3  Invalid configuration → vim.notify ERROR "invalid configuration: …"
 --       with the path of the field; neither process nor menu.
 --
 -- Step 6.1: positions in the quickfix list.
@@ -174,7 +174,7 @@
 --       (last[buf].target_def), so repeat_last repeats the same format.
 --   O6  The menu's 'other' action: output_formats(cfg.cmd); if it fails, ERROR
 --       with the reason and nothing else. Otherwise vim.ui.select(sorted
---       formats, { prompt = 'Formato de salida' }, …). Cancelling (nil) does
+--       formats, { prompt = 'Output format' }, …). Cancelling (nil) does
 --       nothing; choosing f → M.run('x:' .. f, { target = formats.target_for(f),
 --       toggles = those of the action }) (no mode: the configured open decides).
 
@@ -294,7 +294,7 @@ suite.test_5a_06_buffer_without_name_is_an_error = function(t)
   cleanup(buf)
 
   t.eq(req, nil, 'expected an error, not a request')
-  t.ok(type(err) == 'string' and err:find('fichero'),
+  t.ok(type(err) == 'string' and err:find('file'),
     'the error should mention that there is no file; it was: ' .. tostring(err))
 end
 
@@ -534,8 +534,8 @@ suite.test_5c_03_second_export_rejected = function(t)
     local first = pd._running[buf]
     pd.run('html')
 
-    t.ok(find_note(notes, vim.log.levels.WARN, 'curso'),
-      'expected a WARN mentioning "curso"; notifications: ' .. show(notes))
+    t.ok(find_note(notes, vim.log.levels.WARN, 'already running'),
+      'expected a WARN mentioning "already running"; notifications: ' .. show(notes))
     t.ok(pd._running[buf] == first, 'the second call must not replace the handle')
   end)
   cleanup(buf, dir)
@@ -654,7 +654,7 @@ suite.test_5d_01_running_on_start = function(t)
     vim.api.nvim_set_current_buf(buf)
     pd.run('html')
     t.eq(events[1], {
-      id = 'pandoc_dispatch.' .. buf, status = 'running', title = 'pandoc', text = 'html: exportando…',
+      id = 'pandoc_dispatch.' .. buf, status = 'running', title = 'pandoc', text = 'html: exporting…',
     })
     t.ok(wait_free(buf), 'the export did not finish')
   end)
@@ -673,7 +673,7 @@ suite.test_5d_03_success_with_warnings = function(t)
   local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
   local events = export_and_wait(t, buf, { FAKE_PANDOC_STDERR = 'stderr/html_aviso_0.txt' })
   cleanup(buf, dir)
-  check_final(t, events, buf, 'success', 'html: 1 aviso')
+  check_final(t, events, buf, 'success', 'html: 1 warning')
 end
 
 suite.test_5d_04_latex_error = function(t)
@@ -682,7 +682,7 @@ suite.test_5d_04_latex_error = function(t)
     FAKE_PANDOC_CODE = '43', FAKE_PANDOC_STDERR = 'stderr/pdf_latex_43.txt',
   })
   cleanup(buf, dir)
-  check_final(t, events, buf, 'failed', 'html: falta footnote.sty')
+  check_final(t, events, buf, 'failed', 'html: missing footnote.sty')
 end
 
 suite.test_5d_05_timeout = function(t)
@@ -696,7 +696,7 @@ suite.test_5d_05_timeout = function(t)
     events = ev
   end)
   cleanup(buf, dir)
-  check_final(t, events, buf, 'failed', 'html: tiempo agotado')
+  check_final(t, events, buf, 'failed', 'html: timed out')
 end
 
 suite.test_5d_06_cancelled_is_failed = function(t)
@@ -710,7 +710,7 @@ suite.test_5d_06_cancelled_is_failed = function(t)
     events = ev
   end)
   cleanup(buf, dir)
-  check_final(t, events, buf, 'failed', 'html: cancelado')
+  check_final(t, events, buf, 'failed', 'html: cancelled')
 end
 
 -- I17 ---------------------------------------------------------------------------
@@ -1021,7 +1021,7 @@ suite.test_5f_01_cancels_the_current_buffer_one = function(t)
   cleanup(buf, dir)
 
   t.ok(secs < 1, ('cancelling took %.1f s'):format(secs))
-  check_final(t, events, buf, 'failed', 'html: cancelado')
+  check_final(t, events, buf, 'failed', 'html: cancelled')
 end
 
 -- I26 ---------------------------------------------------------------------------
@@ -1032,8 +1032,8 @@ suite.test_5f_02_without_export_notifies = function(t)
     vim.api.nvim_set_current_buf(buf)
     ok, e = pcall(pd.cancel)
     t.ok(ok, 'cancel without an export must not throw: ' .. tostring(e))
-    t.ok(find_note(notes, vim.log.levels.INFO, 'no hay'),
-      'expected an INFO saying "no hay"; notifications: ' .. show(notes))
+    t.ok(find_note(notes, vim.log.levels.INFO, 'no export running'),
+      'expected an INFO saying "no export running"; notifications: ' .. show(notes))
   end)
   cleanup(buf, dir)
 end
@@ -1071,7 +1071,7 @@ suite.test_5f_04_only_on_done_frees = function(t)
     -- Without turning the event loop: on_done cannot have arrived yet.
     t.ok(pd._running[buf] == first, 'cancel must not free _running: on_done does')
     pd.run('html') -- immediate: must be rejected, the old process is still dying
-    t.ok(find_note(notes, vim.log.levels.WARN, 'curso'),
+    t.ok(find_note(notes, vim.log.levels.WARN, 'already running'),
       'a run right after cancel should have been rejected; notifications: ' .. show(notes))
 
     t.ok(wait_free(buf), 'on_done should have freed the buffer')
@@ -1224,8 +1224,8 @@ suite.test_45_08_unknown_mode = function(t)
   local _, notes, argv = run45(t, buf, 'html', { mode = 'pdf' }, false)
   cleanup(buf, dir)
 
-  t.ok(find_note(notes, vim.log.levels.ERROR, 'modo desconocido'),
-    'expected an ERROR "modo desconocido": ' .. show(notes))
+  t.ok(find_note(notes, vim.log.levels.ERROR, 'unknown mode'),
+    'expected an ERROR "unknown mode": ' .. show(notes))
   t.eq(argv, nil, 'pandoc must not start')
 end
 
@@ -1272,7 +1272,7 @@ suite.test_45_10_dot_repeats_and_help_is_a_screen = function(t)
         first = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, 1, false)[1]
       end
     end
-    t.eq(first, ' Ayuda  (? o <BS> para volver)', 'the menu stays open, with the help')
+    t.eq(first, ' Help  (? or <BS> to go back)', 'the menu stays open, with the help')
     t.eq(notes, {}, '"?" no longer notifies anything')
     feed('q')
   end)
@@ -1481,7 +1481,7 @@ suite.test_46_08_binary_is_an_error = function(t)
   reset_out()
   cleanup(buf, dir)
 
-  t.ok(find_note(notes, vim.log.levels.ERROR, 'binario'),
+  t.ok(find_note(notes, vim.log.levels.ERROR, 'binary'),
     'expected the argv ERROR: ' .. show(notes))
   t.eq(argv, nil, 'pandoc must not start')
 end
@@ -1558,14 +1558,14 @@ suite.test_51_02_does_not_save_what_does_not_start = function(t)
     pd.run('html', { mode = 'raro' }) -- invalid mode
     got.raro = pd._last and pd._last[buf]
     pd.run('pdf', { mode = 'buffer' }) -- argv error (binary)
-    got.binario = pd._last and pd._last[buf]
+    got.binary = pd._last and pd._last[buf]
     pd.run('html', { mode = 'file' }) -- this one does
     pd.run('md', { mode = 'buffer' }) -- rejected: one is already running
-    got.en_curso = pd._last and vim.deepcopy(pd._last[buf])
+    got.running = pd._last and vim.deepcopy(pd._last[buf])
   end)
   cleanup(buf, dir)
 
-  t.eq(got, { en_curso = { target = 'html', mode = 'file', toggles = {} } },
+  t.eq(got, { running = { target = 'html', mode = 'file', toggles = {} } },
     'only the export that started must be saved')
 end
 
@@ -1654,7 +1654,7 @@ suite.test_51_08_repeat_with_nothing_saved = function(t)
     vim.api.nvim_set_current_buf(buf)
     pd.repeat_last()
     running = pd._running[buf]
-    t.ok(find_note(notes, vim.log.levels.INFO, 'no hay ninguna exportación anterior'),
+    t.ok(find_note(notes, vim.log.levels.INFO, 'no previous export'),
       'expected an INFO: ' .. show(notes))
   end)
   local argv = take_argv(dump)
@@ -1673,7 +1673,7 @@ suite.test_51_09_each_buffer_its_own = function(t)
     vim.api.nvim_set_current_buf(b)
     pd.repeat_last()
     launched = pd._running[a] ~= nil or pd._running[b] ~= nil
-    t.ok(find_note(notes, vim.log.levels.INFO, 'no hay ninguna exportación anterior'),
+    t.ok(find_note(notes, vim.log.levels.INFO, 'no previous export'),
       'nothing was exported in b: ' .. show(notes))
   end)
   cleanup(a, dir_a)
@@ -1694,7 +1694,7 @@ suite.test_51_10_menu_opens_with_the_saved_ones = function(t)
   end
   cleanup(buf, dir)
 
-  t.eq(lines and lines[3], '   t  [x] Tabla de contenidos')
+  t.eq(lines and lines[3], '   t  [x] Table of contents')
 end
 
 -- End to end: menu and then :PandocDispatch repeat / the menu's '.' ----------
@@ -1820,7 +1820,7 @@ suite.test_52_05_invalid_configuration = function(t)
     vim.api.nvim_set_current_buf(buf)
 
     pd.run('html')
-    got.run = find_note(notes, vim.log.levels.ERROR, 'configuración inválida') ~= nil
+    got.run = find_note(notes, vim.log.levels.ERROR, 'invalid configuration') ~= nil
     got.timeout = find_note(notes, vim.log.levels.ERROR, 'timeout') ~= nil
     got.running = pd._running[buf] ~= nil
 
@@ -2106,7 +2106,7 @@ suite.test_71_06_menu_greys_out_what_the_profile_enables = function(t)
   vim.g.pandoc_dispatch = before
   cleanup(buf, dir)
 
-  t.eq(inapt, { '   c  [ ] Citas (citeproc)' })
+  t.eq(inapt, { '   c  [ ] Citations (citeproc)' })
 end
 
 -- 7.2 ------------------------------------------------------------------------------
@@ -2228,7 +2228,7 @@ suite.test_73_01_select_gets_the_sorted_formats = function(t)
   table.sort(expected)
   t.eq(#calls, 1, 'one call to vim.ui.select')
   t.eq(calls[1] and calls[1].items, expected)
-  t.eq(calls[1] and calls[1].prompt, 'Formato de salida')
+  t.eq(calls[1] and calls[1].prompt, 'Output format')
   t.eq(float_count(), 0, 'the menu closed')
   t.ok(not launched, 'cancelling does not start pandoc')
 end

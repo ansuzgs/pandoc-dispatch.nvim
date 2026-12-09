@@ -9,9 +9,6 @@ background; errors and warnings land in the |quickfix| list.
 Requirements: Neovim 0.12 or later and pandoc 3.0 or later. A PDF engine
 (xelatex by default) is needed only for PDF exports. No other dependencies.
 
-The menu and the messages of the plugin are in Spanish; this manual quotes
-them as they appear on screen.
-
 1. Usage .................................... |pandoc-dispatch-usage|
 2. The menu ................................. |pandoc-dispatch-menu|
 3. Configuration ............................ |pandoc-dispatch-config|
@@ -50,7 +47,7 @@ because pandoc reads from disk. pandoc runs in the directory of the file, so
 relative paths in the document (images, bibliographies) work as they do from
 a terminal. Only one export per buffer runs at a time.
 
-Progress is reported as a |progress-message|: "exportando…" while pandoc
+Progress is reported as a |progress-message|: "exporting…" while pandoc
 runs, then "ok", the number of warnings, or a short summary of the error.
 
 ==============================================================================
@@ -58,33 +55,33 @@ runs, then "ok", the number of warnings, or a short summary of the error.
 
 The menu opens with the toggles of the last export of the buffer:
 >
-     Conmutadores  (-)
-       s  [ ] Documento completo
-       t  [ ] Tabla de contenidos
-       n  [ ] Numerar secciones
-       c  [ ] Citas (citeproc)
+     Toggles  (-)
+       s  [ ] Standalone
+       t  [ ] Table of contents
+       n  [ ] Number sections
+       c  [ ] Citations (citeproc)
 
-     Exportar
+     Export
        h  HTML
        p  PDF
        d  Word (docx)
        m  Markdown (GFM)
        l  LaTeX (.tex)
-       x  Otro formato…
+       x  Other format…
 <
 Keys on the main screen:
 
   -       Change a toggle: press `-`, then the key of the toggle.
   {key}   The key of a target opens its screen, where you choose the mode:
-            f   to a file ("a fichero"), next to the document.
+            f   to a file, next to the document.
             o   to a file and open it with the system viewer
                 (|vim.ui.open()|).
-            b   to a buffer ("a buffer"): the output goes to a scratch
+            b   to a buffer: the output goes to a scratch
                 buffer named `pandoc://{target}/{file}` in a split on the
                 right, with the filetype of the format. The cursor stays in
                 the document. Not available for binary formats.
           Toggles that make no sense for the chosen target are greyed out
-          and ignored (for example "Numerar secciones" for Markdown).
+          and ignored (for example "Number sections" for Markdown).
   x       Any other output format of your pandoc. The menu closes and a
           |vim.ui.select()| lists every format of
           `pandoc --list-output-formats`. The export goes to a file, with
@@ -169,7 +166,7 @@ cannot use `q`. Every key must be a single character.
 ==============================================================================
 4. Targets                                           *pandoc-dispatch-targets*
 
-A target is a format in the "Exportar" section of the menu. Fields:
+A target is a format in the "Export" section of the menu. Fields:
 
     key                 Single character that selects it in the menu.
     label               Text shown in the menu.
@@ -290,8 +287,6 @@ and the internal backtraces of pandoc are removed.
   YAML parser: anchors, unusual quoting or a `filters` list spread over
   several lines in flow style are not detected. The only consequence is a
   duplicated bibliography if you also switch on "c".
-- Validation messages of |g:pandoc_dispatch| include the English "expected"
-  and "got" of Neovim's own validator.
 - The whole buffer is exported: there is no export of a selection or a
   subtree.
 

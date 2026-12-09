@@ -9,7 +9,7 @@ local function E(text) return { type = 'E', text = text } end
 local function W(text) return { type = 'W', text = text } end
 local function C(text) return { type = '', text = text } end
 local function I(text) return { type = 'I', text = text } end
-local EXPORT_TEX = 'exporta a LaTeX (tecla l) con los mismos conmutadores para ver el .tex'
+local EXPORT_TEX = 'export to LaTeX (key l) with the same toggles to see the .tex'
 
 local CASES = {
   -- Success (D1, D2, D3) -------------------------------------------------------
@@ -35,7 +35,7 @@ local CASES = {
     -- Real fixture: a 3-line warning; the first line ends in a space.
     name = '04_real_multiline_warning',
     res = { code = 0, signal = 0, fixture = 'stderr/html_aviso_0.txt' },
-    ok = true, summary = '1 aviso',
+    ok = true, summary = '1 warning',
     items = {
       W([[Could not convert TeX math \nabla^2 \mathbf{E} - \frac{1}{c^2}\frac{\partial^2 \mathbf{E}}{\partial t^2} = 0 , rendering as TeX]]),
     },
@@ -43,13 +43,13 @@ local CASES = {
   {
     name = '05_two_warnings_plural',
     res = { code = 0, signal = 0, stderr = '[WARNING] uno\n[WARNING] dos\n' },
-    ok = true, summary = '2 avisos', items = { W('uno'), W('dos') },
+    ok = true, summary = '2 warnings', items = { W('uno'), W('dos') },
   },
   {
     -- A line without '[WARNING] ' (e.g. with --verbose) is a warning too.
     name = '06_line_without_prefix_is_a_warning',
     res = { code = 0, signal = 0, stderr = '[INFO] Running filter\n[WARNING] dos' },
-    ok = true, summary = '2 avisos', items = { W('[INFO] Running filter'), W('dos') },
+    ok = true, summary = '2 warnings', items = { W('[INFO] Running filter'), W('dos') },
   },
 
   -- Known errors (D6, D7) -------------------------------------------------------
@@ -58,10 +58,10 @@ local CASES = {
     name = '07_real_latex_43',
     res = { code = 43, signal = 0, fixture = 'stderr/pdf_latex_43.txt' },
     -- Since 6.2 (D11, D13): without TeX noise and with the actions.
-    ok = false, summary = 'falta footnote.sty',
+    ok = false, summary = 'missing footnote.sty',
     items = {
       E("LaTeX Error: File `footnote.sty' not found."),
-      I("falta footnote.sty: sudo dnf install 'tex(footnote.sty)' (TeX Live: tlmgr search --global --file footnote.sty)"),
+      I("missing footnote.sty: sudo dnf install 'tex(footnote.sty)' (TeX Live: tlmgr search --global --file footnote.sty)"),
       I(EXPORT_TEX),
       C([[l.87 \makesavenoteenv]]),
     },
@@ -69,13 +69,13 @@ local CASES = {
   {
     name = '08_real_engine_47',
     res = { code = 47, signal = 0, fixture = 'stderr/pdf_motor_47.txt' },
-    ok = false, summary = 'motor de PDF no encontrado',
+    ok = false, summary = 'PDF engine not found',
     items = { E('tectonic not found. Please select a different --pdf-engine or install tectonic') },
   },
   {
     name = '09_real_option_6',
     res = { code = 6, signal = 0, fixture = 'stderr/opcion_6.txt' },
-    ok = false, summary = 'opción no válida',
+    ok = false, summary = 'invalid option',
     items = {
       E('Argument of --pdf-engine must be one of weasyprint, wkhtmltopdf, pagedjs-cli, prince, pdflatex, lualatex, xelatex, latexmk, tectonic, pdfroff, groff, typst, context'),
     },
@@ -85,7 +85,7 @@ local CASES = {
     -- noise (D11), so 'Error producing PDF.' does not count.
     name = '10_latex_43_without_exclamation_line',
     res = { code = 43, signal = 0, stderr = 'Error producing PDF.\nalgo raro\n' },
-    ok = false, summary = 'error de LaTeX',
+    ok = false, summary = 'LaTeX error',
     items = { E('algo raro'), I(EXPORT_TEX) },
   },
 
@@ -93,14 +93,14 @@ local CASES = {
   {
     name = '11_unknown_code',
     res = { code = 2, signal = 0, stderr = 'algo falló\n  detalle\n' },
-    ok = false, summary = 'pandoc salió con código 2',
+    ok = false, summary = 'pandoc exited with code 2',
     items = { E('algo falló'), C('detalle') },
   },
   {
     name = '12_error_without_stderr_uses_summary',
     res = { code = 2, signal = 0, stderr = '' },
-    ok = false, summary = 'pandoc salió con código 2',
-    items = { E('pandoc salió con código 2') },
+    ok = false, summary = 'pandoc exited with code 2',
+    items = { E('pandoc exited with code 2') },
   },
 
   -- Signals (D1, D5) -------------------------------------------------------------
@@ -108,20 +108,20 @@ local CASES = {
     -- What vim.system gives when the timeout expires.
     name = '13_timeout',
     res = { code = 124, signal = 15, stderr = '' },
-    ok = false, summary = 'tiempo agotado', items = { E('tiempo agotado') },
+    ok = false, summary = 'timed out', items = { E('timed out') },
   },
   {
     -- What vim.system gives after obj:kill(15): code = 0 but it is NOT a success.
     name = '14_cancelled_with_code_0_is_not_ok',
     res = { code = 0, signal = 15, stderr = '' },
-    ok = false, summary = 'cancelado', items = {}, cancelled = true,
+    ok = false, summary = 'cancelled', items = {}, cancelled = true,
   },
   {
     -- 124 without a signal came from pandoc, not vim.system: not a timeout.
     name = '15_124_without_signal_is_not_a_timeout',
     res = { code = 124, signal = 0, stderr = '' },
-    ok = false, summary = 'pandoc salió con código 124',
-    items = { E('pandoc salió con código 124') },
+    ok = false, summary = 'pandoc exited with code 124',
+    items = { E('pandoc exited with code 124') },
   },
 }
 
@@ -179,7 +179,7 @@ suite.test_18_warning_with_position_from_the_log = function(t)
     { type = 'W', text = DUP, source = 'doc.md', lnum = 10, col = 1 },
     { type = 'W', text = CITE }, -- its log entry has no source
   })
-  t.eq(d.summary, '2 avisos')
+  t.eq(d.summary, '2 warnings')
 end
 
 suite.test_19_different_counts_do_not_pair = function(t)
@@ -228,10 +228,10 @@ end
 
 suite.test_23_babel = function(t)
   local d = parse43(t, 'stderr/pdf_babel_43.txt')
-  t.eq(d.summary, 'falta el idioma basque')
+  t.eq(d.summary, 'missing language basque')
   t.eq(d.items, {
     E("Package babel Error: Unknown option 'basque'."),
-    I("falta el idioma basque de babel: sudo dnf install 'tex(basque.ldf)'"),
+    I("missing babel language basque: sudo dnf install 'tex(basque.ldf)'"),
     I(EXPORT_TEX),
     C('Suggested actions:'),
     C('* Make sure you haven’t misspelled it'),
@@ -249,10 +249,10 @@ end
 
 suite.test_24_unknown_command = function(t)
   local d = parse43(t, 'stderr/pdf_undefined_43.txt')
-  t.eq(d.summary, 'comando LaTeX desconocido')
+  t.eq(d.summary, 'unknown LaTeX command')
   t.eq(d.items, {
     E('Undefined control sequence.'),
-    I('comando LaTeX desconocido: mira la línea 56 del .tex'),
+    I('unknown LaTeX command: see line 56 of the .tex'),
     I(EXPORT_TEX),
     C([[l.56 \unacomandoquenoexiste]]),
   })
@@ -261,13 +261,13 @@ end
 suite.test_25_unknown_command_without_line = function(t)
   local diagnose = t.load_pure('pandoc_dispatch.diagnose')
   local d = diagnose.parse({ code = 43, signal = 0, stderr = '! Undefined control sequence.\n' })
-  t.eq(d.items, { E('Undefined control sequence.'), I('comando LaTeX desconocido'), I(EXPORT_TEX) })
+  t.eq(d.items, { E('Undefined control sequence.'), I('unknown LaTeX command'), I(EXPORT_TEX) })
 end
 
 suite.test_26_other_latex_error = function(t)
   local diagnose = t.load_pure('pandoc_dispatch.diagnose')
   local d = diagnose.parse({ code = 43, signal = 0, stderr = 'Error producing PDF.\n! Algo raro.\nl.3 foo\n' })
-  t.eq(d.summary, 'error de LaTeX')
+  t.eq(d.summary, 'LaTeX error')
   t.eq(d.items, { E('Algo raro.'), I(EXPORT_TEX), C('l.3 foo') })
 end
 
@@ -282,7 +282,7 @@ end
 suite.test_28_defaults_not_found = function(t)
   local diagnose = t.load_pure('pandoc_dispatch.diagnose')
   local d = diagnose.parse({ code = 1, signal = 0, stderr = t.fixture('stderr/defaults_1.txt') })
-  t.eq(d.summary, 'defaults file no encontrado: noexiste.yaml')
+  t.eq(d.summary, 'defaults file not found: noexiste.yaml')
   t.eq(d.items, { E('pandoc: noexiste.yaml: withBinaryFile: does not exist (No such file or directory)') },
     'without the Haskell backtrace')
 end
@@ -290,7 +290,7 @@ end
 suite.test_29_backtrace_removed_with_any_code = function(t)
   local diagnose = t.load_pure('pandoc_dispatch.diagnose')
   local d = diagnose.parse({ code = 2, signal = 0, stderr = 'algo falló\ndetalle\nHasCallStack backtrace:\n  foo, called at x\n' })
-  t.eq(d.summary, 'pandoc salió con código 2')
+  t.eq(d.summary, 'pandoc exited with code 2')
   t.eq(d.items, { E('algo falló'), C('detalle') })
 end
 

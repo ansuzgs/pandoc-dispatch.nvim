@@ -46,8 +46,8 @@ html". `merge_by_id` converts between the two forms:
 Then every field of every entry is validated against a small schema
 (`TARGET`, `TOGGLE`) with `vim.validate` (C5). An error names the full path
 of the field (C6): `targets.epub.writer`, `readers.quarto`, `timeout`.
-`vim.validate`'s own message is in English ("expected … got …"), which is a
-known limitation.
+The rest of the message is `vim.validate`'s own ("expected a single
+character, got ab").
 
 `config.fields()` returns the field names of each schema (C9). The
 documentation test uses it to check that every field is documented (V4).
@@ -67,7 +67,7 @@ the place for a full review:
 | L5 | error | two toggles with the same key |
 | L6 | error | a target using a key reserved by the menu (`q - . ? x`) |
 | L7 | error | a toggle using `q` |
-| L8 | ok | none of the above: `configuración válida` |
+| L8 | ok | none of the above: `valid configuration` |
 
 The entries are sorted by message, so `pairs` order never shows. Targets and
 toggles may share a key, because they live on different screens.
@@ -81,9 +81,9 @@ toggles may share a key, because they live on different screens.
    targets' writers with `formats.unknown`. Each target whose writer this
    pandoc lacks is a warning; writer extensions such as `+smart` are
    ignored in the comparison.
-2. **Motor de PDF** (H2): `pdf_engine` is executable. This only warns,
+2. **PDF engine** (H2): `pdf_engine` is executable. This only warns,
    and only if some target writes PDF.
-3. **Configuración** (H3): the entries of `config.lint`.
+3. **Configuration** (H3): the entries of `config.lint`.
 
 With an invalid configuration, sections 1 and 2 use the defaults and
 section 3 shows the error, so the health check never crashes (H4).

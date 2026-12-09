@@ -26,5 +26,5 @@ Read in this order the first time:
 - A rule ID such as **R7** or **D13** refers to the contract in the header
   of a source file. The header is the source of truth; these documents
   explain the reasons and how the pieces fit, and do not repeat every rule.
-- Text in Spanish (`'exportando…'`, `'Tabla de contenidos'`) is
-  user-facing text of the plugin, quoted exactly as it appears on screen.
+- Quoted text such as `'exporting…'` or `'Table of contents'` is
+  user-facing text of the plugin, exactly as it appears on screen.

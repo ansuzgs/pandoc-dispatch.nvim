@@ -9,6 +9,14 @@ ways; such changes are listed under **Changed** and explained.
 
 ## [Unreleased]
 
+### Changed
+
+- The interface is now in English: menu, notifications, progress
+  messages, quickfix entries and `:checkhealth`. Target and toggle ids and
+  keys are unchanged, so existing configurations keep working; only the
+  default labels changed (for example "Tabla de contenidos" is now
+  "Table of contents").
+
 ## [0.1.0] - 2026-12-09
 
 First public version.

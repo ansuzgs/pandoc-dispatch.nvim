@@ -12,25 +12,23 @@ format, pick where the result goes.
   other output format of your pandoc from the menu.
 - No dependencies: Neovim ≥ 0.12 and pandoc ≥ 3.0.
 
-The menu and the messages are in Spanish; the documentation is in English.
-
 ## The menu
 
 <!-- menu -->
 ```text
- Conmutadores  (-)
-   s  [ ] Documento completo
-   t  [ ] Tabla de contenidos
-   n  [ ] Numerar secciones
-   c  [ ] Citas (citeproc)
+ Toggles  (-)
+   s  [ ] Standalone
+   t  [ ] Table of contents
+   n  [ ] Number sections
+   c  [ ] Citations (citeproc)
 
- Exportar
+ Export
    h  HTML
    p  PDF
    d  Word (docx)
    m  Markdown (GFM)
    l  LaTeX (.tex)
-   x  Otro formato…
+   x  Other format…
 ```
 
 `-` and a key switch a toggle (standalone, table of contents, numbered

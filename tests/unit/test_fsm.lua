@@ -83,7 +83,7 @@ local CASES = {
     name = '10_pdf_to_buffer_warns_and_stays_in_the_group',
     keys = { 'p', 'b' },
     state = { screen = 'group', target = 'pdf', toggles = {} },
-    action = { kind = 'warn', msg_has = 'binario' },
+    action = { kind = 'warn', msg_has = 'binary' },
   },
 
   -- Special keys (F7, F8, F9) ---------------------------------------------------

@@ -1,19 +1,19 @@
 # Diagnostics: from pandoc's output to the quickfix list
 
 `diagnose.lua` is the part of the plugin that turns "pandoc exited with 43
-and printed 30 lines" into "falta footnote.sty: sudo dnf install
+and printed 30 lines" into "missing footnote.sty: sudo dnf install
 'tex(footnote.sty)'". It is pure. `init.lua` gives it the process result
 and the decoded JSON log, and it returns a `pd.Diagnosis`:
 
 ```lua
 {
   ok = false,
-  summary = 'falta footnote.sty',     -- progress message
+  summary = 'missing footnote.sty',     -- progress message
   cancelled = false,
   items = {                           -- quickfix entries, without filenames
     { type = 'E', text = "LaTeX Error: File `footnote.sty' not found." },
-    { type = 'I', text = "falta footnote.sty: sudo dnf install 'tex(footnote.sty)' (TeX Live: …)" },
-    { type = 'I', text = 'exporta a LaTeX (tecla l) con los mismos conmutadores para ver el .tex' },
+    { type = 'I', text = "missing footnote.sty: sudo dnf install 'tex(footnote.sty)' (TeX Live: …)" },
+    { type = 'I', text = 'export to LaTeX (key l) with the same toggles to see the .tex' },
     { type = '',  text = '…context…' },
   },
 }
@@ -35,13 +35,13 @@ and the decoded JSON log, and it returns a `pd.Diagnosis`:
 | Condition | ok | summary | cancelled |
 |---|---|---|---|
 | `code == 0`, `signal == 0`, no stderr | yes | `ok` | no |
-| `code == 0`, `signal == 0`, stderr | yes | `1 aviso` / `N avisos` | no |
-| signal, `code == 124` | no | `tiempo agotado` | no |
-| signal, any other code | no | `cancelado` | **yes** |
-| code 43 | no | `error de LaTeX` (or a specific one, D13) | no |
-| code 47 | no | `motor de PDF no encontrado` | no |
-| code 6 | no | `opción no válida` | no |
-| other code N | no | `pandoc salió con código N` | no |
+| `code == 0`, `signal == 0`, stderr | yes | `1 warning` / `N warnings` | no |
+| signal, `code == 124` | no | `timed out` | no |
+| signal, any other code | no | `cancelled` | **yes** |
+| code 43 | no | `LaTeX error` (or a specific one, D13) | no |
+| code 47 | no | `PDF engine not found` | no |
+| code 6 | no | `invalid option` | no |
+| other code N | no | `pandoc exited with code N` | no |
 
 Two traps are encoded here:
 
@@ -98,10 +98,10 @@ Raw TeX output is mostly noise. Before choosing the main line, `diagnose`:
 
    | Pattern | Action | Summary |
    |---|---|---|
-   | ``File `X' not found`` | `falta X: sudo dnf install 'tex(X)' (TeX Live: tlmgr search --global --file X)` | `falta X` |
-   | `babel Error: Unknown option 'L'` | `falta el idioma L de babel: sudo dnf install 'tex(L.ldf)'` | `falta el idioma L` |
-   | `Undefined control sequence` | `comando LaTeX desconocido: mira la línea N del .tex` | `comando LaTeX desconocido` |
-   | always, last | `exporta a LaTeX (tecla l) con los mismos conmutadores para ver el .tex` | — |
+   | ``File `X' not found`` | `missing X: sudo dnf install 'tex(X)' (TeX Live: tlmgr search --global --file X)` | `missing X` |
+   | `babel Error: Unknown option 'L'` | `missing babel language L: sudo dnf install 'tex(L.ldf)'` | `missing language L` |
+   | `Undefined control sequence` | `unknown LaTeX command: see line N of the .tex` | `unknown LaTeX command` |
+   | always, last | `export to LaTeX (key l) with the same toggles to see the .tex` | — |
 
    The last action exists because `l.NN` refers to the intermediate `.tex`,
    which pandoc deletes. The `latex` target writes that same file
@@ -114,7 +114,7 @@ The order of the items is always `E`, then `I`, then context.
 - `HasCallStack backtrace:` and everything after it is Haskell's internal
   stack. It is dropped.
 - `X: withBinaryFile: does not exist`, with X ending in `.yaml`/`.yml`, is
-  a missing defaults file: summary `defaults file no encontrado: X`.
+  a missing defaults file: summary `defaults file not found: X`.
 
 ## Fixtures
 

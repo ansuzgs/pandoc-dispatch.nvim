@@ -75,7 +75,7 @@ suite.test_01_floating_window = function(t)
   t.eq(cfg.relative, 'editor')
   t.eq(cfg.border, { '╭', '─', '╮', '│', '╯', '─', '╰', '│' }, 'explicit rounded border')
   t.eq(cfg.title, { { ' pandoc ' } })
-  t.eq(cfg.footer, { { ' q salir · ? ayuda ' } })
+  t.eq(cfg.footer, { { ' q quit · ? help ' } })
   t.eq(vim.api.nvim_get_current_win(), menu.win, 'the menu must get the focus')
   menu.close()
 end
@@ -119,9 +119,9 @@ suite.test_04_minus_t_repaints_with_x = function(t)
   reset()
   local menu = open()
   feed('-')
-  t.eq(vim.api.nvim_buf_get_lines(menu.buf, 0, 1, false), { ' Conmutadores: pulsa una tecla' })
+  t.eq(vim.api.nvim_buf_get_lines(menu.buf, 0, 1, false), { ' Toggles: press a key' })
   feed('t')
-  t.eq(vim.api.nvim_buf_get_lines(menu.buf, 2, 3, false), { '   t  [x] Tabla de contenidos' })
+  t.eq(vim.api.nvim_buf_get_lines(menu.buf, 2, 3, false), { '   t  [x] Table of contents' })
   t.eq(menu.state().toggles, { toc = true })
 
   -- After repainting no extmarks of the previous painting may remain (U4).
@@ -260,7 +260,7 @@ suite.test_13_help_repaints_and_adjusts = function(t)
   local back = vim.api.nvim_buf_get_lines(menu.buf, 0, 1, false)
   menu.close()
 
-  t.eq(lines[1], ' Ayuda  (? o <BS> para volver)')
+  t.eq(lines[1], ' Help  (? or <BS> to go back)')
   t.eq(lines, expected)
   t.eq(height, #lines, 'height = help lines')
   local widest = 0
@@ -268,7 +268,7 @@ suite.test_13_help_repaints_and_adjusts = function(t)
     widest = math.max(widest, vim.fn.strdisplaywidth(l))
   end
   t.ok(width >= widest, ('ancho %d < %d'):format(width, widest))
-  t.eq(back, { ' Conmutadores  (-)' }, '? vuelve a root')
+  t.eq(back, { ' Toggles  (-)' }, '? vuelve a root')
   t.eq(actions, {}, 'help does not call on_action')
 end
 

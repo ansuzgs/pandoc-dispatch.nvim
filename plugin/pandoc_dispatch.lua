@@ -7,7 +7,7 @@ vim.api.nvim_create_user_command('PandocDispatch', function(opts)
   require('pandoc_dispatch').command(opts.fargs)
 end, {
   nargs = '*',
-  desc = 'pandoc-dispatch: exportar con pandoc',
+  desc = 'pandoc-dispatch: export with pandoc',
   complete = function(arglead, cmdline, _)
     -- Only the first word after the command is completed
     local words = vim.split(cmdline, '%s+', { trimempty = true })
@@ -25,8 +25,8 @@ end, {
 -- <Plug> mappings (no default keys: see :help pandoc-dispatch-usage)
 vim.keymap.set('n', '<Plug>(PandocDispatch)', function()
   require('pandoc_dispatch').open()
-end, { desc = 'pandoc-dispatch: abrir el menu' })
+end, { desc = 'pandoc-dispatch: open the menu' })
 
 vim.keymap.set('n', '<Plug>(PandocDispatchRepeat)', function()
   require('pandoc_dispatch').repeat_last()
-end, { desc = 'pandoc-dispatch: repetir la ultima exportacion' })
+end, { desc = 'pandoc-dispatch: repeat the last export' })

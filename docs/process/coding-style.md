@@ -80,16 +80,17 @@ silence a LuaLS diagnostic only with a reason:
 
 ## Language
 
-- Code, identifiers, comments, tests and documentation: **English**.
-- User-facing text (menu, notifications, quickfix entries, health check):
-  **Spanish**. Write it the way a person would say it, with accents
-  ("exportación", not "exportacion"), and keep it short.
+- Everything is **English**: code, identifiers, comments, tests,
+  documentation and user-facing text (menu, notifications, quickfix
+  entries, health check). `test_language.lua` enforces it for string
+  literals. Write messages the way a person would say them, in lower case
+  unless they are titles, and keep them short.
 - Notifications start with `pandoc-dispatch: ` (the `notify` helper in
   `init.lua` adds it) and use the right level: ERROR when nothing happened
   because of a problem, WARN when something was refused or degraded, INFO
-  for answers to a request ("no hay ninguna exportación…").
+  for answers to a request ("no previous export in this buffer…").
 - An error message says what to do next when there is something to do:
-  `pandoc no encontrado: … (mira :checkhealth pandoc_dispatch)`.
+  `pandoc not found: … (see :checkhealth pandoc_dispatch)`.
 
 Changing a message is a behaviour change: tests compare against it, and
 the vimdoc may quote it.

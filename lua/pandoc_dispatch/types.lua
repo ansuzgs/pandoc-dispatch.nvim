@@ -1,7 +1,7 @@
 ---@class pd.Toggle                   -- a toggle of the menu
 ---@field id string                   -- 'toc' (stable key, used by the state)
 ---@field key string                  -- 't' (key after the '-' prefix)
----@field label string                -- 'Tabla de contenidos'
+---@field label string                -- 'Table of contents'
 ---@field flag string                 -- '--toc'
 ---@field applies_to? string[]        -- writers it applies to; nil = all
 ---@field needs_standalone? boolean
@@ -42,7 +42,7 @@
 
 ---@class pd.Diagnosis                -- what diagnose.parse returns
 ---@field ok boolean                  -- code == 0 and no signal
----@field summary string              -- 'ok', '2 avisos', 'error de LaTeX', ...
+---@field summary string              -- 'ok', '2 warnings', 'LaTeX error', ...
 ---@field items pd.QfItem[]
 ---@field cancelled boolean           -- cancelled by the user (signal without timeout)
 

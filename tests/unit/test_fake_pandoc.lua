@@ -159,10 +159,10 @@ end
 -- 6.1: pandoc's JSON log. Copied even when the code is not 0.
 suite.test_13_copies_the_log = function(t)
   local dir = tmpdir()
-  local r = run(t, { '--log=avisos.json', '--', 'doc.md' },
+  local r = run(t, { '--log=warnings.json', '--', 'doc.md' },
     { FAKE_PANDOC_LOG = 'log/html_avisos_0.json', FAKE_PANDOC_CODE = '43' }, dir)
   t.eq(r.code, 43)
-  local f = io.open(dir .. '/avisos.json', 'rb')
+  local f = io.open(dir .. '/warnings.json', 'rb')
   local got = f and f:read('*a')
   if f then f:close() end
   t.eq(got, t.fixture('log/html_avisos_0.json'), 'the log must be the fixture byte for byte')

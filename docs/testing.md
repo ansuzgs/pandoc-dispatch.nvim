@@ -105,6 +105,7 @@ leaves state behind breaks the next one in confusing ways.
 | `test_ui` | real floating windows; keys are sent with `nvim_feedkeys(…, 'x')` |
 | `test_init`, `test_health` | the shell end to end: buffers, files in temporary directories, the fake pandoc, the quickfix list, `Progress` events |
 | `test_doc` | the vimdoc and the README match the code (V1–V9) |
+| `test_language` | the source: no string literal looks Spanish (E1–E3) |
 
 Waiting for asynchronous work uses `vim.wait` with a ceiling, so a broken
 test fails instead of hanging the suite.

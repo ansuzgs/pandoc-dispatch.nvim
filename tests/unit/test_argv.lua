@@ -150,7 +150,7 @@ local CASES = {
     name = '19_output_equal_to_input_is_an_error',
     req = { target_id = 'gfm_md' },
     targets = SAME_EXT_TARGETS,
-    err = 'sobrescrib',
+    err = 'overwrite',
   },
 
   -- State with false values (R6) ----------------------------------------------

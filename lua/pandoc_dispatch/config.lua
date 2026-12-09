@@ -52,18 +52,18 @@
 --
 --   L1  If resolve(user) fails: only { level = 'error', msg = err }.
 --   L2  Unknown top-level key → warn
---       '<clave>: clave desconocida (válidas: cmd, open, …)'.
+--       '<key>: unknown key (valid: cmd, open, …)'.
 --   L3  Unknown field in a target or toggle of the user → warn
---       'targets.<id>.<campo>: campo desconocido'. (id is valid: ignored.)
+--       'targets.<id>.<field>: unknown field'. (id is valid: ignored.)
 --   L4  Two targets with the same key → error
---       'targets.<id1>, targets.<id2>: la misma tecla '<k>'' (ids in order).
+--       'targets.<id1>, targets.<id2>: the same key '<k>'' (ids in order).
 --   L5  Same with two toggles ('toggles.<id1>, toggles.<id2>: …').
 --   L6  Target with a key reserved by the menu (q - . ? x) → error
---       'targets.<id>: la tecla '<k>' está reservada en el menú'.
+--       'targets.<id>: the key '<k>' is reserved by the menu'.
 --   L7  Toggle with the key q → error, the same message with toggles.
 --       ('-', '.' and '?' mean nothing on the toggles screen, and targets
 --       and toggles may share a key: they are on different screens.)
---   L8  None of the above → { { level = 'ok', msg = 'configuración válida' } }.
+--   L8  None of the above → { { level = 'ok', msg = 'valid configuration' } }.
 --   Entries are sorted by msg (which starts with the path): the order of
 --   pairs must not reach :checkhealth.
 
@@ -108,7 +108,7 @@ local SCALARS = {
 }
 
 local TARGET = {
-  key = { is_key, false, 'un solo carácter' },
+  key = { is_key, false, 'a single character' },
   label = { 'string' },
   writer = { 'string' },
   ext = { 'string' },
@@ -119,15 +119,15 @@ local TARGET = {
 }
 
 local TOGGLE = {
-  key = { is_key, false, 'un solo carácter' },
+  key = { is_key, false, 'a single character' },
   label = { 'string' },
   flag = { 'string' },
   needs_standalone = { 'boolean', true },
-  applies_to = { is_string_list, true, 'una lista de writers' },
+  applies_to = { is_string_list, true, 'a list of writers' },
 }
 
 -- vim.validate throws an error that already starts with the name (the path):
--- 'targets.html.key: expected un solo carácter, got ab'. We turn it into
+-- 'targets.html.key: expected a single character, got ab'. We turn it into
 -- false, err (C6).
 local function check(path, value, spec)
   local ok, err = pcall(vim.validate, path, value, spec[1], spec[2], spec[3])
@@ -153,7 +153,7 @@ local function merge_by_id(base, user, path, schema)
     if change == nil then
       out[#out + 1] = vim.deepcopy(item)
     elseif change ~= false then
-      ok, err = check(path .. '.' .. item.id, change, { 'table', false, 'una tabla o false' })
+      ok, err = check(path .. '.' .. item.id, change, { 'table', false, 'a table or false' })
       if not ok then
         return nil, err
       end
@@ -166,7 +166,7 @@ local function merge_by_id(base, user, path, schema)
   local new = {}
   for id, change in pairs(user) do
     if not known[id] and change ~= false then
-      ok, err = check(path .. '.' .. id, change, { 'table', false, 'una tabla o false' })
+      ok, err = check(path .. '.' .. id, change, { 'table', false, 'a table or false' })
       if not ok then
         return nil, err
       end
@@ -278,7 +278,7 @@ function M.lint(user)
   -- L2: what the user WROTE.
   for key in pairs(user) do
     if not KNOWN[key] then
-      add('warn', '%s: clave desconocida (válidas: %s)', key, table.concat(KNOWN_LIST, ', '))
+      add('warn', '%s: unknown key (valid: %s)', key, table.concat(KNOWN_LIST, ', '))
     end
   end
 
@@ -288,7 +288,7 @@ function M.lint(user)
       if type(entry) == 'table' then
         for field in pairs(entry) do
           if not schema[field] and field ~= 'id' then
-            add('warn', '%s.%s.%s: campo desconocido', name, id, field)
+            add('warn', '%s.%s.%s: unknown field', name, id, field)
           end
         end
       end
@@ -301,19 +301,19 @@ function M.lint(user)
       by_key[item.key] = by_key[item.key] or {}
       table.insert(by_key[item.key], name .. '.' .. item.id)
       if RESERVED[name][item.key] then
-        add('error', "%s.%s: la tecla '%s' está reservada en el menú", name, item.id, item.key)
+        add('error', "%s.%s: the key '%s' is reserved by the menu", name, item.id, item.key)
       end
     end
     for key, paths in pairs(by_key) do
       if #paths > 1 then
         table.sort(paths)
-        add('error', "%s: la misma tecla '%s'", table.concat(paths, ', '), key)
+        add('error', "%s: the same key '%s'", table.concat(paths, ', '), key)
       end
     end
   end
 
   if #out == 0 then
-    return { { level = 'ok', msg = 'configuración válida' } } -- L8
+    return { { level = 'ok', msg = 'valid configuration' } } -- L8
   end
   -- The pairs above have no order: :checkhealth must have one.
   table.sort(out, function(a, b)

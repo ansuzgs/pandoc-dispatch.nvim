@@ -6,13 +6,13 @@ local M = {}
 -- The order of the array is the order of the menu and of the flags in argv
 ---@type pd.Toggle[]
 M.toggles = {
-  { id = 'standalone', key = 's', label = 'Documento completo', flag = '--standalone' },
-  { id = 'toc', key = 't', label = 'Tabla de contenidos', flag = '--toc', needs_standalone = true },
+  { id = 'standalone', key = 's', label = 'Standalone', flag = '--standalone' },
+  { id = 'toc', key = 't', label = 'Table of contents', flag = '--toc', needs_standalone = true },
   {
-    id = 'number_sections', key = 'n', label = 'Numerar secciones', flag = '--number-sections',
+    id = 'number_sections', key = 'n', label = 'Number sections', flag = '--number-sections',
     applies_to = { 'html', 'pdf', 'docx' }, -- writers, not target ids: gfm is left out
   },
-  { id = 'citeproc', key = 'c', label = 'Citas (citeproc)', flag = '--citeproc' },
+  { id = 'citeproc', key = 'c', label = 'Citations (citeproc)', flag = '--citeproc' },
 }
 
 ---@type pd.Target[]

@@ -16,7 +16,7 @@ end
 local function get_config()
   local cfg, err = config.get()
   if not cfg then
-    return nil, 'configuración inválida: ' .. err
+    return nil, 'invalid configuration: ' .. err
   end
   return cfg
 end
@@ -41,13 +41,13 @@ function M.output_formats(cmd)
     return formats_cache[cmd]
   end
   if vim.fn.executable(cmd) ~= 1 then
-    return nil, cmd .. ' no es ejecutable'
+    return nil, cmd .. ' is not executable'
   end
   -- Synchronous: :checkhealth and the menu (7.3) need the answer to go on.
   -- pandoc takes milliseconds; 5 s is a ceiling.
   local res = vim.system({ cmd, '--list-output-formats' }, { text = true }):wait(5000)
   if res.code ~= 0 then
-    local why = res.code == 124 and 'no respondió en 5 s' or ('salió con código %d'):format(res.code)
+    local why = res.code == 124 and 'did not answer within 5 s' or ('exited with code %d'):format(res.code)
     return nil, ('%s --list-output-formats %s'):format(cmd, why)
   end
   formats_cache[cmd] = require('pandoc_dispatch.formats').parse(res.stdout)
@@ -105,10 +105,10 @@ function M._request_for(buf, target_id, opts)
   end
   local name = vim.api.nvim_buf_get_name(buf)
   if name == '' then
-    return nil, 'el buffer no tiene fichero: guárdalo antes de exportar'
+    return nil, 'the buffer has no file: save it before exporting'
   end
   if vim.bo[buf].buftype ~= '' then
-    return nil, ('el buffer no es un fichero normal (buftype=%s)'):format(vim.bo[buf].buftype)
+    return nil, ('the buffer is not a regular file (buftype=%s)'):format(vim.bo[buf].buftype)
   end
 
   -- pandoc reads from disk: save the changes, in the context of buf.
@@ -177,7 +177,7 @@ local function pick_other_format(cfg, toggles)
   end
   local names = vim.tbl_keys(set)
   table.sort(names)
-  vim.ui.select(names, { prompt = 'Formato de salida' }, function(format)
+  vim.ui.select(names, { prompt = 'Output format' }, function(format)
     if not format then
       return -- cancelled
     end
@@ -358,7 +358,7 @@ local function finish(buf, target_id, c, res, input, open, cfg, log_path)
     -- vim.ui.open does not show its errors: it returns them.
     local _, err = vim.ui.open(c.output)
     if err then
-      notify(('no se pudo abrir %s: %s'):format(c.output, err), vim.log.levels.WARN)
+      notify(('could not open %s: %s'):format(c.output, err), vim.log.levels.WARN)
     end
   end
 end
@@ -387,7 +387,7 @@ function M.run(target_id, opts)
   end
 
   if running[buf] then
-    notify('ya hay una exportación en curso en este buffer (:PandocDispatch cancel)',
+    notify('an export is already running in this buffer (:PandocDispatch cancel)',
       vim.log.levels.WARN)
     return
   end
@@ -404,7 +404,7 @@ function M.run(target_id, opts)
   elseif opts.mode == 'buffer' then
     open = false -- no file to open: the result goes to a buffer
   else
-    notify(('modo desconocido: %s'):format(tostring(opts.mode)), vim.log.levels.ERROR)
+    notify(('unknown mode: %s'):format(tostring(opts.mode)), vim.log.levels.ERROR)
     return
   end
 
@@ -431,7 +431,7 @@ function M.run(target_id, opts)
   )
   if not handle then
     -- job_err has the technical detail (ENOENT…); the user needs to know what to do.
-    notify(('pandoc no encontrado: %s (mira :checkhealth pandoc_dispatch)'):format(c.cmd[1]),
+    notify(('pandoc not found: %s (see :checkhealth pandoc_dispatch)'):format(c.cmd[1]),
       vim.log.levels.ERROR)
     vim.api.nvim_echo({ { job_err or '' } }, true, {}) -- detail in :messages
     return
@@ -445,7 +445,7 @@ function M.run(target_id, opts)
     target = target_id, mode = opts.mode, toggles = vim.deepcopy(toggles), target_def = opts.target,
   }
   -- Only now: if it did not start, a 'running' would stay forever.
-  progress(buf, target_id, 'running', 'exportando…')
+  progress(buf, target_id, 'running', 'exporting…')
 end
 
 -- 5.1: repeats the current buffer's last export without opening the menu.
@@ -453,7 +453,7 @@ end
 function M.repeat_last()
   local l = last[vim.api.nvim_get_current_buf()]
   if not l then
-    notify('no hay ninguna exportación anterior en este buffer (:PandocDispatch)', vim.log.levels.INFO)
+    notify('no previous export in this buffer (:PandocDispatch)', vim.log.levels.INFO)
     return
   end
   M.run(l.target, { mode = l.mode, toggles = l.toggles, target = l.target_def })
@@ -466,7 +466,7 @@ function M.cancel()
   local buf = vim.api.nvim_get_current_buf()
   local handle = running[buf]
   if not handle then
-    notify('no hay ninguna exportación en curso en este buffer', vim.log.levels.INFO)
+    notify('no export running in this buffer', vim.log.levels.INFO)
     return
   end
   -- 15 (SIGTERM), not 9: pandoc can clean up its temporaries (LaTeX).
@@ -494,7 +494,7 @@ function M.command(fargs)
   local name = fargs[1] or 'menu'
   local handler = subcommands[name]
   if not handler then
-    vim.notify(('pandoc-dispatch: subcomando desconocido "%s"'):format(name), vim.log.levels.ERROR)
+    vim.notify(('pandoc-dispatch: unknown subcommand "%s"'):format(name), vim.log.levels.ERROR)
     return
   end
   handler(vim.list_slice(fargs, 2))

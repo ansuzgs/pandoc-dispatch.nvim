@@ -130,7 +130,7 @@ return {
     end
     for _, toggle in ipairs(cat.toggles) do
       for _, writer in ipairs(toggle.applies_to or {}) do
-        t.ok(writers[writer], ('%s.applies_to: writer desconocido "%s"'):format(toggle.id, writer))
+        t.ok(writers[writer], ('%s.applies_to: unknown writer "%s"'):format(toggle.id, writer))
       end
     end
   end,

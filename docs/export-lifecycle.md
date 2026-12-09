@@ -79,7 +79,7 @@ closed this one, and `finish` must still know which document it was.
 
 **Configuration.** `config.get()` resolves `vim.g.pandoc_dispatch` again on
 every run. An invalid configuration is an ERROR notification starting
-`configuración inválida:` with the path of the faulty field, and nothing
+`invalid configuration:` with the path of the faulty field, and nothing
 runs (K3). The same `cfg` is passed down to everything this export does,
 so changing `vim.g` while pandoc runs has no effect on it.
 
@@ -100,7 +100,7 @@ done" flag:
 | `'file'` | `file` | no |
 | `'open'` | `file` | yes |
 | `'buffer'` | `buffer` | no |
-| anything else | — | ERROR `modo desconocido`, stop (I32) |
+| anything else | — | ERROR `unknown mode`, stop (I32) |
 
 `open` is not something pandoc knows about. It is `file` mode plus a step at
 the end.
@@ -196,7 +196,7 @@ message. An export that never starts leaves no state behind and no
   needed because the id space is shared by every plugin.
 - `source = 'pandoc_dispatch'`: the `Progress` autocommand is filtered on
   it. The tests listen to it this way.
-- The text is `<target>: exportando…`, then `<target>: <summary>`, where
+- The text is `<target>: exporting…`, then `<target>: <summary>`, where
   the summary comes from `diagnose`.
 
 A cancelled export ends as `failed`: `cancel` only *asks* the process to
@@ -262,7 +262,7 @@ all it does:
 
 A timeout ends the same way at the process level: `vim.system` kills the
 process and reports code 124 with a signal. `diagnose` reports it as
-`tiempo agotado` with `cancelled = false`, so the quickfix list does show
+`timed out` with `cancelled = false`, so the quickfix list does show
 the error.
 
 ## Repeating

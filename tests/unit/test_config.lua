@@ -199,7 +199,7 @@ end
 
 -- L8 ---------------------------------------------------------------------------
 suite.test_12_lint_without_configuration = function(t)
-  t.eq(lint(t, nil), { { level = 'ok', msg = 'configuración válida' } })
+  t.eq(lint(t, nil), { { level = 'ok', msg = 'valid configuration' } })
 end
 
 -- L1 ---------------------------------------------------------------------------
@@ -213,22 +213,22 @@ end
 suite.test_14_lint_unknown_keys_and_fields = function(t)
   local out = lint(t, { pdf_engin = 'lualatex', targets = { html = { kye = 'w', id = 'html' } } })
   t.eq(levels(out), { 'warn', 'warn' }, vim.inspect(out))
-  t.ok(has(out[1].msg, 'pdf_engin', 'clave desconocida', 'pdf_engine'), out[1].msg)
-  t.ok(has(out[2].msg, 'targets.html.kye', 'campo desconocido'), out[2].msg)
+  t.ok(has(out[1].msg, 'pdf_engin', 'unknown key', 'pdf_engine'), out[1].msg)
+  t.ok(has(out[2].msg, 'targets.html.kye', 'unknown field'), out[2].msg)
 end
 
 -- L4 ---------------------------------------------------------------------------
 suite.test_15_lint_two_targets_same_key = function(t)
   local out = lint(t, { targets = { web = target('h') } })
   t.eq(levels(out), { 'error' }, vim.inspect(out))
-  t.ok(has(out[1].msg, 'targets.html, targets.web', "'h'"), out[1].msg)
+  t.ok(has(out[1].msg, 'targets.html, targets.web', "the same key 'h'"), out[1].msg)
 end
 
 -- L5 ---------------------------------------------------------------------------
 suite.test_16_lint_two_toggles_same_key = function(t)
   local out = lint(t, { toggles = { citeproc = { key = 't' } } })
   t.eq(levels(out), { 'error' }, vim.inspect(out))
-  t.ok(has(out[1].msg, 'toggles.citeproc, toggles.toc', "'t'"), out[1].msg)
+  t.ok(has(out[1].msg, 'toggles.citeproc, toggles.toc', "the same key 't'"), out[1].msg)
 end
 
 -- L6 ---------------------------------------------------------------------------
@@ -238,7 +238,7 @@ suite.test_17_lint_target_with_reserved_key = function(t)
   } })
   t.eq(levels(out), { 'error', 'error', 'error', 'error', 'error' }, vim.inspect(out))
   for i, id in ipairs({ 'a', 'b', 'c', 'd', 'e' }) do
-    t.ok(has(out[i].msg, 'targets.' .. id, 'reservada'), out[i].msg)
+    t.ok(has(out[i].msg, 'targets.' .. id, 'reserved'), out[i].msg)
   end
 end
 
@@ -247,14 +247,14 @@ suite.test_18_lint_toggle_with_q = function(t)
   local function toggle(key) return { key = key, label = 'X', flag = '--x' } end
   local out = lint(t, { toggles = { x = toggle('q'), y = toggle('-'), z = toggle('.') } })
   t.eq(levels(out), { 'error' }, 'only q is reserved for toggles: ' .. vim.inspect(out))
-  t.ok(has(out[1].msg, 'toggles.x', "'q'", 'reservada'), out[1].msg)
+  t.ok(has(out[1].msg, 'toggles.x', "'q'", 'reserved'), out[1].msg)
 end
 
 -- No false positives -------------------------------------------------------------
 suite.test_19_lint_without_false_positives = function(t)
   -- 't' is used by the toc toggle (another screen); 'f' is a mode (only in a group).
   local out = lint(t, { targets = { a = target('t'), b = target('f') } })
-  t.eq(out, { { level = 'ok', msg = 'configuración válida' } })
+  t.eq(out, { { level = 'ok', msg = 'valid configuration' } })
 end
 
 suite.test_20_lint_does_not_modify_the_user = function(t)
@@ -286,7 +286,7 @@ suite.test_22_optional_standalone = function(t)
   t.eq(bad, nil)
   t.ok(has(bad_err, 'targets.html.standalone'), tostring(bad_err))
   t.eq(lint(t, { targets = { html = { standalone = true } } }),
-    { { level = 'ok', msg = 'configuración válida' } }, 'standalone is not an unknown field')
+    { { level = 'ok', msg = 'valid configuration' } }, 'standalone is not an unknown field')
 end
 
 -- C8 (7.1) -------------------------------------------------------------------------
@@ -297,7 +297,7 @@ suite.test_23_optional_defaults = function(t)
   t.eq(bad, nil)
   t.ok(has(bad_err, 'targets.html.defaults'), tostring(bad_err))
   t.eq(lint(t, { targets = { html = { defaults = 'informe' } } }),
-    { { level = 'ok', msg = 'configuración válida' } }, 'defaults is not an unknown field')
+    { { level = 'ok', msg = 'valid configuration' } }, 'defaults is not an unknown field')
 end
 
 -- C9 (8.1) ----------------------------------------------------------------------------

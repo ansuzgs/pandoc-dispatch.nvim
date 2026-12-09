@@ -76,7 +76,7 @@ switched off becomes `false`, not `nil`; `argv` treats both the same (R6).
 
 ```lua
 {
-  lines = { ' Conmutadores  (-)', '   s  [ ] Documento completo', … },
+  lines = { ' Toggles  (-)', '   s  [ ] Standalone', … },
   highlights = { { row, col_start, col_end, group }, … },
 }
 ```
@@ -109,7 +109,7 @@ switched off becomes `false`, not `nil`; `argv` treats both the same (R6).
   (U1). It is unlisted and disappears when closed.
 - A centred float, `style = 'minimal'`, `border = 'rounded'` set
   explicitly (otherwise the user's `'winborder'` would decide), with title
-  ` pandoc ` and footer ` q salir · ? ayuda ` (U2).
+  ` pandoc ` and footer ` q quit · ? help ` (U2).
 - Its size is measured in **screen cells** with `strdisplaywidth`, not in
   bytes (U3), and recomputed on each repaint because the help screen is
   taller.

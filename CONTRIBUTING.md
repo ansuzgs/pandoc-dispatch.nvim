@@ -21,8 +21,8 @@ LaTeX errors, and documentation improvements are all welcome.
 5. Write the commit message in the imperative, with a body that explains
    *why*. Open a pull request using the template.
 
-Code, comments and docs are in English; the plugin's messages and menu are
-in Spanish, and tests compare against them.
+Everything is in English: code, comments, docs and the plugin's messages.
+Tests compare against the messages, so changing one means changing its test.
 
 ## Where to read more
 

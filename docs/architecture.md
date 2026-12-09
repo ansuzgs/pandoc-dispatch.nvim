@@ -102,6 +102,7 @@ numbered list of rules. Each module has its own letter:
 | I, B, S, K, G, X, F, W, O | `tests/unit/test_init.lua` | the shell, by development step |
 | H1–H5 | `tests/unit/test_health.lua` | `:checkhealth` |
 | V1–V9 | `tests/unit/test_doc.lua` | the documentation stays in sync |
+| E1–E3 | `tests/unit/test_language.lua` | no Spanish left in string literals |
 
 Every rule has at least one test case, and the test names or section
 comments mention the rule they cover. A behaviour change therefore touches
@@ -144,7 +145,9 @@ Neovim, so the tables are not cleaned up when a buffer is wiped.
 
 ## Language
 
-The code, comments, tests and documentation are in English. The plugin's
-user interface (menu labels, notifications, quickfix text, `:checkhealth`
-output) is in Spanish. That text is part of the contract, and many tests
-compare against it, so when you change a message, change its tests too.
+Everything is in English: code, comments, tests, documentation and the
+plugin's user interface (menu labels, notifications, quickfix text,
+`:checkhealth` output). The interface was in Spanish until 0.1.0.
+User-facing text is part of the contract, and many tests compare against
+it, so when you change a message, change its tests too. `test_language.lua`
+fails if a string literal in `lua/` or `plugin/` looks Spanish (E1–E3).

@@ -363,4 +363,27 @@ suite.test_37_range_does_not_change_the_request = function(t)
   t.eq(req.range, { 2, 4 })
 end
 
+
+-- R18 --------------------------------------------------------------------------
+suite.test_38_section_names_the_output = function(t)
+  local argv = t.load_pure('pandoc_dispatch.argv')
+  local catalog = t.load_pure('pandoc_dispatch.targets')
+  local got = argv.build(request({ range = { 7, 14 }, section = 'introducción' }), catalog.targets, catalog.toggles)
+  t.eq(got and { got.cmd, got.output }, {
+    { 'pandoc', '--from=markdown', '--to=html', '--output=ejemplo.introducción.html' },
+    '/tmp/doc/ejemplo.introducción.html',
+  }, 'the id, not the lines; stdin as with any range')
+end
+
+suite.test_39_section_compound_ext_and_buffer = function(t)
+  local argv = t.load_pure('pandoc_dispatch.argv')
+  local catalog = t.load_pure('pandoc_dispatch.targets')
+  local md = argv.build(request({ target_id = 'md', range = { 3, 9 }, section = 'v1.2' }),
+    catalog.targets, catalog.toggles)
+  t.eq(md and md.output, '/tmp/doc/ejemplo.v1.2.gfm.md')
+  local buf = argv.build(request({ mode = 'buffer', range = { 3, 9 }, section = 'x' }),
+    catalog.targets, catalog.toggles)
+  t.eq(buf and { buf.cmd, buf.output }, { { 'pandoc', '--from=markdown', '--to=html' }, nil })
+end
+
 return suite

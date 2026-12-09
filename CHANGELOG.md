@@ -9,6 +9,17 @@ ways; such changes are listed under **Changed** and explained.
 
 ## [Unreleased]
 
+### Added
+
+- `:PandocDispatch section [{target}]` and `<Plug>(PandocDispatchSection)`
+  export the Markdown section at the cursor, with its subsections and the
+  document's YAML block (`:help pandoc-dispatch-section`). The result is
+  named after the heading's id (`thesis.introduction.pdf`), and `repeat`
+  and `watch` find the section again by that id, so they follow the
+  heading as you write. `PandocDispatchDone` carries `section`.
+- The headings are those pandoc reads, ids included; the integration
+  suite checks them against the real pandoc.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

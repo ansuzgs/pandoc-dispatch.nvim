@@ -307,6 +307,37 @@
 --   T10 :PandocDispatch watch toggles; :PandocDispatch watch {target} turns
 --       it on with that target. PandocDispatchDone carries watch = true in
 --       the exports the watch started (absent in the rest).
+--
+-- v0.4: exporting the section at the cursor (sections.lua, M1–M5).
+--
+--   Z20 :PandocDispatch section → M.open({ section = <id> }) for the
+--       section at the cursor; section {target} → M.run(target,
+--       { section = <id> }). <Plug>(PandocDispatchSection) does the first.
+--       'section' is a subcommand (completed).
+--   Z21 Only when the buffer's reader (readers[filetype]) starts with
+--       'markdown'; otherwise ERROR 'sections need markdown (this buffer is
+--       read as <reader>)'. No section at the cursor → ERROR with
+--       sections.find's message. In both cases no menu, no process.
+--   Z22 M.run(id, { section = sec_id }) finds the section by its id when it
+--       starts (after saving, I5) and exports its range as Z2–Z3, with
+--       req.section (R18). Not found → ERROR 'section not found: <id>', no
+--       process. M.open({ section = sec_id }) the same, before the menu.
+--   Z23 The progress text is '<id> (§ <title>): …'; the output buffer is
+--       'pandoc://<id>/<path>#<sec_id>'; the menu's title is
+--       ' pandoc · § <title> '.
+--   Z24 The menu's actions carry the section instead of a range: run →
+--       M.run(id, { mode, toggles, section }); 'x' too.
+--   Z25 last[buf].section = the id (and range = the lines of that export);
+--       nil for other exports. M.repeat_last finds the section again by
+--       its id: it follows the heading, wherever it is now.
+--   Z26 M.watch(buf) after a section export watches the section: every
+--       write finds it again. A write when it is gone → ERROR 'section not
+--       found: <id>', and the watch goes on. M.watch(buf, target) watches
+--       the whole document, as before.
+--   Z27 PandocDispatchDone carries section = <id> and the range of that
+--       export (nil without a section).
+--   Z28 :[range]PandocDispatch section → WARN 'section takes no range', and
+--       nothing else.
 
 local pd = require('pandoc_dispatch')
 
@@ -3894,6 +3925,345 @@ suite.test_t_17_the_event_says_watch = function(t)
 
   t.eq(#events, 2)
   t.eq({ events[1] and events[1].watch, events[2] and events[2].watch }, { nil, true })
+end
+
+
+-- v0.4: the section at the cursor -----------------------------------------------------
+
+local SEC_DOC = {
+  '---',              -- 1
+  'title: Tesis',     -- 2
+  '---',              -- 3
+  '',                 -- 4
+  'Preámbulo.',       -- 5
+  '',                 -- 6
+  '# Introducción',   -- 7
+  '',                 -- 8
+  'texto intro',      -- 9
+  '',                 -- 10
+  '## Motivación',    -- 11
+  '',                 -- 12
+  'texto motivación', -- 13
+  '',                 -- 14
+  '# Métodos',        -- 15
+  '',                 -- 16
+  'texto métodos',    -- 17
+}
+local YAML = { '---', 'title: Tesis', '---' }
+
+-- The YAML block and lines first..last of SEC_DOC: what pandoc should read.
+local function sec_stdin(first, last)
+  return vim.list_extend(vim.deepcopy(YAML), vim.list_slice(SEC_DOC, first, last))
+end
+
+-- Runs body(ctx) with the fake pandoc dumping argv and stdin.
+-- ctx = { notes, read() → stdin lines or nil (and deletes it), argv() }.
+local function with_sec(t, env, body)
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, 'p')
+  local ctx = { stdin = dir .. '/stdin.txt', dump = dir .. '/argv.txt' }
+  function ctx.read()
+    local r = vim.fn.filereadable(ctx.stdin) == 1 and vim.fn.readfile(ctx.stdin) or nil
+    vim.fn.delete(ctx.stdin)
+    return r
+  end
+  function ctx.argv() return take_argv(ctx.dump) end
+  with_fake(t, vim.tbl_extend('force', { FAKE_PANDOC_STDIN = ctx.stdin, FAKE_PANDOC_ARGV = ctx.dump }, env or {}),
+    function(notes)
+      ctx.notes = notes
+      body(ctx)
+    end)
+  vim.fn.delete(dir, 'rf')
+end
+
+local function at(buf, lnum)
+  vim.api.nvim_set_current_buf(buf)
+  vim.api.nvim_win_set_cursor(0, { lnum, 0 })
+end
+
+-- Z20 ---------------------------------------------------------------------------------
+suite.test_z_20_section_command_exports_the_section = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEC_DOC, 'markdown')
+  load_plugin(t)
+  local read, made
+  with_sec(t, {}, function(ctx)
+    at(buf, 13)
+    vim.cmd('PandocDispatch section html')
+    t.ok(wait_free(buf), 'the export did not finish')
+    read = ctx.read()
+    made = vim.uv.fs_stat(dir .. '/doc.motivación.html') ~= nil
+  end)
+  cleanup(buf, dir)
+
+  t.eq(read, sec_stdin(11, 14), 'the YAML block and the section of line 13')
+  t.ok(made, 'doc.motivación.html (R18)')
+  t.ok(vim.tbl_contains(pd.subcommand_names(), 'section'))
+end
+
+suite.test_z_21_section_menu_and_plug = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEC_DOC, 'markdown')
+  load_plugin(t)
+  local by_command, by_plug
+  with_sec(t, {}, function()
+    at(buf, 13)
+    vim.cmd('PandocDispatch section')
+    by_command = menu_title()
+    feed('q')
+    at(buf, 9)
+    feed('<Plug>(PandocDispatchSection)')
+    by_plug = menu_title()
+    feed('q')
+  end)
+  cleanup(buf, dir)
+
+  t.eq(by_command, ' pandoc · § Motivación ')
+  t.eq(by_plug, ' pandoc · § Introducción ', 'line 9: the chapter')
+end
+
+-- Z21 ---------------------------------------------------------------------------------
+suite.test_z_22_only_markdown = function(t)
+  local rst, _, dir_r = file_buffer('doc.rst', { 'Título', '======', '', 'texto' }, 'rst')
+  local pdc, _, dir_p = file_buffer('doc.txt', SEC_DOC, 'pandoc')
+  load_plugin(t)
+  local err, argv_rst, title_pdc
+  with_sec(t, {}, function(ctx)
+    at(rst, 4)
+    vim.cmd('PandocDispatch section html')
+    wait_free(rst)
+    err = find_note(ctx.notes, vim.log.levels.ERROR, 'sections need markdown (this buffer is read as rst)')
+    argv_rst = ctx.argv()
+    set_cfg('readers', { pandoc = 'markdown-citations' }) -- starts with markdown
+    at(pdc, 13)
+    vim.cmd('PandocDispatch section')
+    title_pdc = menu_title()
+    feed('q')
+  end)
+  cleanup(rst, dir_r)
+  cleanup(pdc, dir_p)
+
+  t.ok(err, 'ERROR for a buffer read as rst')
+  t.eq(argv_rst, nil, 'no process')
+  t.eq(title_pdc, ' pandoc · § Motivación ', 'a reader that starts with markdown')
+end
+
+suite.test_z_23_no_section_at_the_cursor = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEC_DOC, 'markdown')
+  load_plugin(t)
+  local err, title, argv
+  with_sec(t, {}, function(ctx)
+    at(buf, 5)
+    vim.cmd('PandocDispatch section')
+    title = menu_title()
+    vim.cmd('PandocDispatch section html')
+    wait_free(buf)
+    argv = ctx.argv()
+    err = find_note(ctx.notes, vim.log.levels.ERROR, 'line 5')
+  end)
+  cleanup(buf, dir)
+
+  t.ok(err, 'ERROR that names the line')
+  t.eq({ title, argv }, { nil, nil }, 'no menu, no process')
+end
+
+-- Z22, Z27 ----------------------------------------------------------------------------
+suite.test_z_24_run_finds_the_section_by_id = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEC_DOC, 'markdown')
+  local read, events, err, argv, menu, menu_err
+  with_sec(t, {}, function(ctx)
+    events = done_events(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('html', { section = 'métodos', mode = 'file' })
+      t.ok(wait_free(buf), 'the export did not finish')
+    end)
+    read = ctx.read()
+    ctx.argv() -- the first export's
+    pd.run('html', { section = 'nope', mode = 'file' })
+    wait_free(buf)
+    argv = ctx.argv()
+    err = find_note(ctx.notes, vim.log.levels.ERROR, 'section not found: nope')
+    for i = #ctx.notes, 1, -1 do
+      ctx.notes[i] = nil
+    end
+    pd.open({ section = 'nope' })
+    menu = menu_title()
+    if menu then
+      feed('q')
+    end
+    menu_err = find_note(ctx.notes, vim.log.levels.ERROR, 'section not found: nope')
+  end)
+  cleanup(buf, dir)
+
+  t.eq(menu, nil, 'M.open: no menu for a section that does not exist')
+  t.ok(menu_err, 'M.open: the same ERROR')
+  t.eq(read, sec_stdin(15, 17))
+  t.eq(events[1] and { events[1].section, events[1].range, events[1].output },
+    { 'métodos', { 15, 17 }, dir .. '/doc.métodos.html' })
+  t.ok(err, 'ERROR "section not found: nope"')
+  t.eq(argv, nil, 'no process for a section that does not exist')
+end
+
+-- Z23 ---------------------------------------------------------------------------------
+suite.test_z_25_progress_and_output_buffer = function(t)
+  local buf, path, dir = file_buffer('doc.md', SEC_DOC, 'markdown')
+  local texts, out
+  with_progress(t, { FAKE_PANDOC_STDOUT = 'stdout/html_basico.html' }, function(ev)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { section = 'motivación', mode = 'buffer' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    texts = vim.tbl_map(function(e) return e.text end, ev)
+    out = vim.fn.bufnr('pandoc://html/' .. path .. '#motivación')
+  end)
+  if out ~= -1 then
+    vim.cmd('only')
+    vim.api.nvim_buf_delete(out, { force = true })
+  end
+  cleanup(buf, dir)
+
+  t.eq(texts, { 'html (§ Motivación): exporting…', 'html (§ Motivación): ok' }, 'the title, not the id')
+  t.ok(out ~= -1, 'expected the buffer pandoc://html/<path>#motivación')
+end
+
+-- Z24 ---------------------------------------------------------------------------------
+suite.test_z_26_menu_actions_carry_the_section = function(t)
+  clear_formats()
+  local buf, _, dir = file_buffer('doc.md', SEC_DOC, 'markdown')
+  local calls, other
+  with_fake(t, {}, function()
+    calls = recording_run(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.open({ section = 'introducción' })
+      feed('h')
+      feed('f')
+    end)
+    other = recording_run(function()
+      with_select('rst', function()
+        pd.open({ section = 'introducción' })
+        feed('x')
+      end)
+    end)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(calls[1] and { calls[1].id, calls[1].opts.mode, calls[1].opts.section, calls[1].opts.range },
+    { 'html', 'file', 'introducción', nil })
+  t.eq(other[1] and { other[1].id, other[1].opts.section }, { 'x:rst', 'introducción' })
+end
+
+-- Z25 ---------------------------------------------------------------------------------
+suite.test_z_27_repeat_follows_the_heading = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEC_DOC, 'markdown')
+  local saved, read, events, after_whole
+  with_sec(t, {}, function(ctx)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { section = 'métodos', mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    saved = vim.deepcopy(pd._last[buf])
+    ctx.read()
+    vim.api.nvim_buf_set_lines(buf, 5, 5, false, { 'dos líneas', 'nuevas' }) -- above the section
+    events = done_events(function()
+      pd.repeat_last()
+      t.ok(wait_free(buf), 'the repeat did not finish')
+    end)
+    read = ctx.read()
+    pd.run('html', { mode = 'file' })
+    t.ok(wait_free(buf), 'the whole export did not finish')
+    after_whole = pd._last[buf].section
+  end)
+  cleanup(buf, dir)
+
+  t.eq(saved and { saved.section, saved.range }, { 'métodos', { 15, 17 } })
+  t.eq(read, sec_stdin(15, 17), 'the same section, two lines further down')
+  t.eq(events[1] and { events[1].section, events[1].range }, { 'métodos', { 17, 19 } })
+  t.eq(after_whole, nil, 'an export of the whole document forgets the section')
+end
+
+suite.test_z_28_repeat_when_the_section_is_gone = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEC_DOC, 'markdown')
+  local err, argv
+  with_sec(t, {}, function(ctx)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { section = 'métodos', mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    ctx.argv()
+    vim.api.nvim_buf_set_lines(buf, 14, 15, false, { '# Resultados' })
+    pd.repeat_last()
+    wait_free(buf)
+    argv = ctx.argv()
+    err = find_note(ctx.notes, vim.log.levels.ERROR, 'section not found: métodos')
+  end)
+  cleanup(buf, dir)
+
+  t.ok(err, 'ERROR "section not found: métodos"')
+  t.eq(argv, nil, 'no process')
+end
+
+-- Z26 ---------------------------------------------------------------------------------
+suite.test_z_29_watch_follows_the_section = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEC_DOC, 'markdown')
+  local stdin = dir .. '/stdin.txt'
+  local watching, read, whole
+  with_watch(t, { FAKE_PANDOC_STDIN = stdin }, function(ctx)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { section = 'motivación', mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    pd.watch(buf)
+    watching = pd.watching(buf)
+    vim.fn.delete(stdin)
+    vim.api.nvim_buf_set_lines(buf, 5, 5, false, { 'nueva' })
+    save(buf)
+    settle(ctx, buf, 2)
+    read = vim.fn.filereadable(stdin) == 1 and vim.fn.readfile(stdin) or nil
+    vim.fn.delete(ctx.argv)
+    pd.watch(buf, 'html') -- a target: the whole document
+    save(buf)
+    settle(ctx, buf, 3)
+    whole = take_argv(ctx.argv)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(watching, 'html')
+  t.eq(read, sec_stdin(11, 14), 'the section, found again after the new line')
+  t.ok(whole and whole[#whole] == 'doc.md', 'watch {target}: the whole document: ' .. vim.inspect(whole))
+end
+
+suite.test_z_30_watch_when_the_section_is_gone = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEC_DOC, 'markdown')
+  local err, still
+  with_watch(t, {}, function(ctx)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { section = 'métodos', mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    pd.watch(buf)
+    vim.api.nvim_buf_set_lines(buf, 14, 15, false, { '# Resultados' })
+    save(buf)
+    settle(ctx, buf, 1)
+    err = find_note(ctx.notes, vim.log.levels.ERROR, 'section not found: métodos')
+    still = pd.watching(buf)
+  end)
+  cleanup(buf, dir)
+
+  t.ok(err, 'ERROR on the write')
+  t.eq(still, 'html', 'the watch goes on')
+end
+
+-- Z28 ---------------------------------------------------------------------------------
+suite.test_z_31_section_takes_no_range = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEC_DOC, 'markdown')
+  load_plugin(t)
+  local warn, title, argv
+  with_sec(t, {}, function(ctx)
+    at(buf, 13)
+    vim.cmd('5,7PandocDispatch section')
+    title = menu_title()
+    vim.cmd('5,7PandocDispatch section html')
+    wait_free(buf)
+    argv = ctx.argv()
+    warn = find_note(ctx.notes, vim.log.levels.WARN, 'section takes no range')
+  end)
+  cleanup(buf, dir)
+
+  t.ok(warn, 'WARN "section takes no range"')
+  t.eq({ title, argv }, { nil, nil }, 'no menu, no process')
 end
 
 return suite

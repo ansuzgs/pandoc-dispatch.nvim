@@ -34,7 +34,7 @@ Requirements: Neovim 0.12 or later and pandoc 3.0 or later. A PDF engine
                                 the last export of this buffer. Whether the
                                 result is opened follows the `open` option.
 :PandocDispatch repeat          Repeat the last export of this buffer: same
-                                target, mode, toggles and range.
+                                target, mode, toggles and range or section.
 :PandocDispatch cancel          Stop the export running in this buffer.
 :PandocDispatch watch           Export this buffer on every write, as its
                                 last export; again, stop. See
@@ -45,16 +45,24 @@ Requirements: Neovim 0.12 or later and pandoc 3.0 or later. A PDF engine
                                 Export only the lines of [range], for
                                 example a visual selection: `:'<,'>`.
                                 See |pandoc-dispatch-range|.
+:PandocDispatch section         Open the menu for the section at the
+                                cursor (Markdown). See
+                                |pandoc-dispatch-section|.
+:PandocDispatch section {target}
+                                Export the section at the cursor to
+                                {target}.
 
 The subcommands complete with <Tab>.
 
                                                      *<Plug>(PandocDispatch)*
                                                *<Plug>(PandocDispatchRepeat)*
-The plugin defines no key mappings. Map the two |<Plug>| mappings to keys
-you like (see |vim.keymap.set()|). `<Plug>(PandocDispatch)` also works in
+                                              *<Plug>(PandocDispatchSection)*
+The plugin defines no key mappings. Map the |<Plug>| mappings to keys you
+like (see |vim.keymap.set()|). `<Plug>(PandocDispatch)` also works in
 visual mode, for the selected lines: >lua
     vim.keymap.set({ 'n', 'x' }, '<leader>e', '<Plug>(PandocDispatch)')
     vim.keymap.set('n', '<leader>E', '<Plug>(PandocDispatchRepeat)')
+    vim.keymap.set('n', '<leader>s', '<Plug>(PandocDispatchSection)')
 <
 The buffer must be a file: unsaved changes are written before pandoc runs,
 because pandoc reads from disk. pandoc runs in the directory of the file, so
@@ -78,7 +86,37 @@ the start of what it read.
 
 `repeat` exports the same line numbers again, with their current content:
 it does not follow the text if you insert or delete lines above. If the
-document has become shorter than the range, it reports an error.
+document has become shorter than the range, it reports an error. To
+follow a part of the document as you edit it, export its section instead.
+
+                                                   *pandoc-dispatch-section*
+In Markdown, `:PandocDispatch section` exports the section at the cursor:
+from the closest heading above it to the line before the next heading of
+the same or a higher level, so with its subsections. On a `## 2.1` line
+that is 2.1; on the `# 2` line, the whole chapter. It works like a range
+(the YAML block is sent too, positions point at the document), with three
+differences:
+
+- The result is named after the heading's id: `thesis.introduction.pdf`,
+  the same file however the lines move, so a viewer keeps showing it.
+- `repeat` finds the section again by its id: it follows the heading if
+  you write above it. If the heading is gone (renamed or deleted), it
+  reports "section not found".
+- `watch` follows it too: after exporting a section, `:PandocDispatch
+  watch` exports that section on every write, found again each time.
+  With live reloading in a viewer, you can write a chapter and watch only
+  that chapter.
+
+The id is the one pandoc gives the heading: `# Introduction` is
+`introduction`, and a repeated title gets `-1`, `-2`… in document order.
+An id of your own, `# Introduction {#intro}`, takes its place. Give one to
+a heading whose title repeats: if you add another heading with the same
+title above it, the numbers shift, and `repeat` and `watch` would export
+the other one without noticing.
+
+Only for buffers read as Markdown (|pandoc-dispatch-readers|), with the
+headings as pandoc reads them: `#` at the start of a line or an underline
+of `===` or `---`, at the start of a block, and not inside code or YAML.
 
                                                      *pandoc-dispatch-watch*
 `:PandocDispatch watch` exports the buffer every time it is written, which
@@ -94,7 +132,8 @@ does. Without {target} it uses the last export of the buffer: its target
 and mode, with the toggles of the last export at each write. With
 {target} it uses that one, and on a buffer already watched it changes the
 target. It does not follow a range, since lines move as you edit: after
-an export of a range, give a {target} to watch the whole document.
+an export of a range, give a {target} to watch the whole document. It
+does follow a section (|pandoc-dispatch-section|).
 
 An export started by a write differs from one you start in two ways:
 
@@ -397,7 +436,10 @@ The details are in `ev.data` (see |nvim_create_autocmd()|):
     cancelled   Whether the export was cancelled (|:PandocDispatch| cancel).
     summary     The text of the progress message: `ok`, `2 warnings`,
                 `LaTeX error`…
-    range       `{ first, last }` for an export of a range; otherwise nil.
+    range       `{ first, last }` for an export of a range or a section;
+                otherwise nil.
+    section     The id of the section (|pandoc-dispatch-section|);
+                otherwise nil.
     watch       true for an export started by a write of a watched
                 buffer (|pandoc-dispatch-watch|); otherwise nil.
 

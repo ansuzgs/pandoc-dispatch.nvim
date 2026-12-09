@@ -36,6 +36,9 @@
 --       document's directory (relative images and bibliographies).
 --   R17 (v0.2) With range, in file mode, the output is
 --       <base>.L<first>-<last>.<ext>. R9 still applies.
+--   R18 (v0.4) With req.section (the id of a section, sections.lua) as
+--       well as its range, the output is <base>.<id>.<ext>: the same file
+--       however the lines move. Everything else as R16 and R17.
 --
 -- Canonical order:
 --   pandoc [--defaults=…] --from=… --to=… [--standalone] [flags] [--pdf-engine=…] [--output=…] [--log=…] [-- input]
@@ -123,7 +126,8 @@ function M.build(req, targets, toggles)
   end
   local out_name = strip_ext(name) .. '.' .. target.ext
   if req.range then -- R17: next to the whole export, not over it
-    out_name = ('%s.L%d-%d.%s'):format(strip_ext(name), req.range[1], req.range[2], target.ext)
+    out_name = req.section and ('%s.%s.%s'):format(strip_ext(name), req.section, target.ext) -- R18
+      or ('%s.L%d-%d.%s'):format(strip_ext(name), req.range[1], req.range[2], target.ext)
   end
   local reader = req.readers[req.filetype]
 

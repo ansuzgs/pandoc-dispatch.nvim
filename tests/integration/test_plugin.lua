@@ -107,6 +107,7 @@ end
 local function with_pandoc(t, buf, fn)
   local saved, notify = vim.g.pandoc_dispatch, vim.notify
   local notes = {}
+  ---@diagnostic disable-next-line: duplicate-set-field
   vim.notify = function(msg, level) notes[#notes + 1] = { msg = msg, level = level } end
   vim.g.pandoc_dispatch = { cmd = PANDOC, open = false }
   vim.fn.setqflist({}, 'f')

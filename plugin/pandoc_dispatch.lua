@@ -33,6 +33,11 @@ end, { desc = 'pandoc-dispatch: open the menu' })
 vim.keymap.set('x', '<Plug>(PandocDispatch)', ":<C-u>'<,'>PandocDispatch<CR>",
   { silent = true, desc = 'pandoc-dispatch: open the menu for the selected lines' })
 
+-- Z20: the menu for the section at the cursor.
+vim.keymap.set('n', '<Plug>(PandocDispatchSection)', function()
+  require('pandoc_dispatch').section()
+end, { desc = 'pandoc-dispatch: open the menu for the section at the cursor' })
+
 vim.keymap.set('n', '<Plug>(PandocDispatchRepeat)', function()
   require('pandoc_dispatch').repeat_last()
 end, { desc = 'pandoc-dispatch: repeat the last export' })

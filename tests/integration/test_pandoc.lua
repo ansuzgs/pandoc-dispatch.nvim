@@ -22,6 +22,8 @@
 --       start of what pandoc read (Z3).
 --   A6  An unknown option is 'invalid option' (code 6); a missing defaults
 --       file is 'defaults file not found: <name>' (D6, D14).
+--   A8  sections.headings finds the headings pandoc finds, in order, with
+--       the same levels and ids (M2, M4).
 
 local PANDOC = vim.fn.exepath(vim.env.PD_PANDOC or 'pandoc')
 local diagnose = require('pandoc_dispatch.diagnose')
@@ -149,6 +151,41 @@ suite.test_07_missing_defaults_file = function(t)
   t.ok(res.code ~= 0, VERSION)
   local summary = diagnose.parse(res).summary
   t.ok(summary:find('^defaults file not found: noexiste'), VERSION .. ': ' .. summary .. ' / ' .. tostring(res.stderr))
+end
+
+
+-- A8 ----------------------------------------------------------------------------
+-- Every form the unit tests of sections.lua take a position on.
+local HEADINGS_DOC = {
+  '---', 'title: Tesis', '---', '', 'Preámbulo.', '',
+  '# Introducción a la Física', '', 'texto', '# No: sin línea en blanco', '',
+  '## Uso de *pandoc* y `vim`', '', '```sh', '# dentro de código', '```', '',
+  'Métodos', '=======', '', 'Detalle', '-------', '', '---', '', '===', '',
+  'Texto', '  ===', '', '  Sangrado', '---', '',
+  '# 2. Resultados', '', '# ¿Qué es ÉSTO?', '', '# Ver [la guía](http://x.org) ya', '',
+  '# snake_case y v1.2', '', '# !!!', '', '# Ñandú ÀÉÎÕÜ', '', '## Cerrado ##', '',
+  ' # Un espacio', '', '    # Cuatro espacios', '', '####### Siete', '', '#etiqueta', '',
+  '# C# y F#', '', '###### Seis', '', '# Con id {#propio .clase}', '', '# Sin número {-}', '',
+  '# Tampoco {.unnumbered}', '', '````md', '```', '', '# dentro', '```', '````', '',
+  '~~~', '', '# dentro', '~~~', '', '  ```', '', '# dentro', '  ```', '', 'Otro', '  ---', '',
+  '# Notas', '', '## Notas', '', '# Introducción a la Física', '',
+  '---', 'author: X', '---', '', '---', '---', '', '---', 'sin: cerrar', '', '# E', '',
+  '# Z', '# A', '---', '```', 'c', '```', '# B', 'Texto', '---', '# C', '', '---', 'x: 1', '---', '# D',
+  'a', 'b', '---', 'x: 1', '', '# E', '', '```', 'c', '```', '---', 'x: 1', '', '# swallowed', '',
+  '---', '# F', '',
+  '```', '', '# sin cerrar',
+}
+
+suite.test_08_headings_and_ids = function(t)
+  local res = pandoc({ '--from=markdown', '--to=html' }, { stdin = table.concat(HEADINGS_DOC, '\n') .. '\n' })
+  t.eq(res.code, 0, res.stderr)
+  local theirs = {}
+  for level, attrs in (res.stdout or ''):gmatch('<h(%d)([^>]*)>') do
+    theirs[#theirs + 1] = { level = tonumber(level), id = attrs:match('id="([^"]*)"') }
+  end
+  local ours = vim.tbl_map(function(h) return { level = h.level, id = h.id } end,
+    require('pandoc_dispatch.sections').headings(HEADINGS_DOC))
+  t.eq(ours, theirs, VERSION)
 end
 
 return suite

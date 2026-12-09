@@ -33,7 +33,7 @@ mentioned (I…, B…, S…, G…) are in the header of `tests/unit/test_init.lu
      quickfix list
      buffer mode → show_output
      error → :copen, cursor back
-     ok and open → vim.ui.open(output)
+     ok and open → viewer of the target, or vim.ui.open(output)
      User PandocDispatchDone                 (every ending, last)
 ```
 
@@ -242,8 +242,13 @@ calls `finish`.
      `enter = false`, so the cursor stays in the document.
 8. **Failure** → `:copen` and then `:wincmd p`, so the window opens but the
    cursor stays where it was (I21).
-9. **Success with `open`** → `vim.ui.open(output)`. Its error is
-   *returned*, not shown, so `finish` turns it into a WARN (I24).
+9. **Success with `open`** → `open_result`. Without a `viewer` in the
+   target, `vim.ui.open(output)`; its error is *returned*, not shown, so
+   it becomes a WARN (I24). With a `viewer` (P1–P6), the command is started
+   detached with `{output}` replaced, and its pid is kept in
+   `M._viewers[output]`. If that pid is still alive (`vim.uv.kill(pid, 0)`)
+   nothing is started: the viewer reloads the file itself. `vim.system`
+   *throws* when the program cannot start, hence the `pcall` and the WARN.
 10. **`User PandocDispatchDone`** (N1–N6), on every path out of `finish`,
     cancellation included, and always as the last step. `data` carries
     `buf`, `input`, `target`, `mode`, `ok`, `cancelled` and `summary`, plus

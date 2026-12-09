@@ -14,6 +14,10 @@
 --       advice 'pandoc --list-output-formats'; if there are none, an ok
 --       "<N> targets, all with a known writer"; if the list fails, a warn
 --       that starts with 'could not get the list of formats'.
+--   H6  (v0.2) Section 'Viewers', only if some target has viewer: per
+--       target with viewer, sorted by id, viewer[1] executable → ok
+--       'target <id>: <exepath>'; otherwise → warn
+--       "target <id>: viewer '<viewer[1]>' not found".
 --
 -- vim.health.* is replaced by functions that record what is printed.
 
@@ -31,7 +35,11 @@ local function check(user)
   end
   vim.g.pandoc_dispatch = user
   vim.health = {
-    start = function(name) section = name end,
+    start = function(name)
+      section = name
+      out.sections = out.sections or {}
+      table.insert(out.sections, name)
+    end,
     ok = record('ok'),
     info = record('info'),
     warn = record('warn'),
@@ -171,6 +179,25 @@ end
 suite.test_h5_04_without_pandoc_the_list_is_not_asked = function(t)
   local out = check_clean({ cmd = '/no/existe/pandoc' })
   t.eq(#in_section(out, 'pandoc'), 1, 'only the error of H1: ' .. vim.inspect(in_section(out, 'pandoc')))
+end
+
+
+-- H6 (v0.2) --------------------------------------------------------------------------
+suite.test_h6_01_no_viewers_no_section = function(t)
+  local out = check({ cmd = fake(t) })
+  t.ok(not vim.tbl_contains(out.sections or {}, 'Viewers'), vim.inspect(out.sections))
+end
+
+suite.test_h6_02_viewers = function(t)
+  local out = check({ cmd = fake(t), targets = {
+    pdf = { viewer = { 'sh', '{output}' } },
+    docx = { viewer = { '/no/existe/visor', '{output}' } },
+  } })
+  -- docx comes after pdf in the catalog: the order is by id, not by catalog.
+  t.eq(in_section(out, 'Viewers'), {
+    { section = 'Viewers', level = 'warn', msg = "target docx: viewer '/no/existe/visor' not found" },
+    { section = 'Viewers', level = 'ok', msg = 'target pdf: ' .. vim.fn.exepath('sh') },
+  })
 end
 
 return suite

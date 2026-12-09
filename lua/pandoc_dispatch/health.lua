@@ -1,4 +1,4 @@
--- health.lua — :checkhealth pandoc_dispatch. Contract (H1–H5) in
+-- health.lua — :checkhealth pandoc_dispatch. Contract (H1–H6) in
 -- tests/unit/test_health.lua. The configuration logic lives in config.lint:
 -- this module only prints.
 
@@ -58,6 +58,25 @@ local function check_pdf_engine(cfg)
   end
 end
 
+-- H6: only targets with a viewer, sorted by id (the catalog order is not
+-- the reader's).
+---@param cfg pd.Config
+local function check_viewers(cfg)
+  local with_viewer = vim.tbl_filter(function(tg) return tg.viewer ~= nil end, cfg.targets)
+  if #with_viewer == 0 then
+    return
+  end
+  table.sort(with_viewer, function(a, b) return a.id < b.id end)
+  vim.health.start('Viewers')
+  for _, tg in ipairs(with_viewer) do
+    if vim.fn.executable(tg.viewer[1]) == 1 then
+      vim.health.ok(('target %s: %s'):format(tg.id, vim.fn.exepath(tg.viewer[1])))
+    else
+      vim.health.warn(("target %s: viewer '%s' not found"):format(tg.id, tg.viewer[1]))
+    end
+  end
+end
+
 function M.check()
   local config = require('pandoc_dispatch.config')
   local user = vim.g.pandoc_dispatch
@@ -67,6 +86,7 @@ function M.check()
 
   check_pandoc(cfg)
   check_pdf_engine(cfg)
+  check_viewers(cfg)
 
   vim.health.start('Configuration')
   for _, entry in ipairs(config.lint(user)) do

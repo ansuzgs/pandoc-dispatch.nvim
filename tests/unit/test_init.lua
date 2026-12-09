@@ -199,6 +199,27 @@
 --       "PandocDispatchDone"', with the traceback). The plugin adds no
 --       message of its own. (Neovim also skips the handlers after the one
 --       that failed; the plugin cannot change that.)
+--
+-- v0.2: a viewer per target.
+--
+--   P1  A target without viewer opens the result as before (I23, I24).
+--   P2  A target with viewer (a list of strings), when the result is to be
+--       opened: the plugin starts the viewer with vim.system, detached and
+--       without a shell, with every '{output}' inside its elements replaced
+--       by the absolute output path. vim.ui.open is not called.
+--   P3  M._viewers[output] = pid of the viewer started for that output. The
+--       next time that output is to be opened, if the process is still
+--       alive (vim.uv.kill(pid, 0)) nothing is started: the viewer reloads
+--       the file by itself. If it died, it is started again.
+--   P4  If the viewer cannot start (not found…): WARN 'could not start the
+--       viewer <viewer[1]>: <reason>'. The export is still a success.
+--   P5  Like vim.ui.open (I31): never on error, in mode 'file' or
+--       'buffer', nor without mode when the configured open is false.
+--   P6  The viewer is started before PandocDispatchDone (N2): a handler
+--       sees M._viewers[output].
+--
+-- The viewer of the tests is tests/bin/viewer: it logs its arguments to
+-- $FAKE_VIEWER_LOG and sleeps $FAKE_VIEWER_SLEEP seconds.
 
 local pd = require('pandoc_dispatch')
 
@@ -2561,6 +2582,240 @@ suite.test_n_09_synthesised_target = function(t)
 
   t.eq(#events, 1)
   t.eq({ events[1].target, events[1].output }, { 'x:rst', dir .. '/notas.' .. target.ext })
+end
+
+
+-- v0.2: a viewer per target ---------------------------------------------------------
+
+-- Runs body(ctx) with the fake pandoc, open = true, the html target with
+-- viewer (nil = the fake viewer with '{output}') and vim.ui.open recorded.
+-- ctx = { notes, opened (vim.ui.open calls), log (path of the viewer log) }.
+-- Every viewer still alive is killed at the end.
+local function with_viewer(t, viewer, env, body)
+  local ctx = { opened = {} }
+  ctx.log = vim.fn.tempname()
+  local real_open = vim.ui.open
+  local full_env = vim.tbl_extend('force', { FAKE_VIEWER_LOG = ctx.log }, env or {})
+  local ok, e = pcall(with_fake, t, full_env, function(n)
+    ctx.notes = n
+    set_cfg('open', true)
+    set_cfg('targets', { html = { viewer = viewer or { t.root .. '/tests/bin/viewer', '{output}' } } })
+    ---@diagnostic disable-next-line: duplicate-set-field (replacing it is the point)
+    vim.ui.open = function(p) ctx.opened[#ctx.opened + 1] = p; return nil, nil end
+    body(ctx)
+  end)
+  vim.ui.open = real_open
+  for _, pid in pairs(pd._viewers or {}) do
+    vim.uv.kill(pid, 9)
+  end
+  if pd._viewers then
+    for k in pairs(pd._viewers) do
+      pd._viewers[k] = nil
+    end
+  end
+  vim.fn.delete(ctx.log)
+  if not ok then
+    error(e, 0)
+  end
+end
+
+-- Lines of the viewer log, once there are at least n (it starts async).
+local function viewer_calls(log, n)
+  local function read()
+    return vim.fn.filereadable(log) == 1 and vim.fn.readfile(log) or {}
+  end
+  vim.wait(WAIT_MS, function() return #read() >= (n or 0) end, 10)
+  return read()
+end
+
+local function export_html(t, buf, mode)
+  vim.api.nvim_set_current_buf(buf)
+  pd.run('html', { mode = mode })
+  t.ok(wait_free(buf), 'the export did not finish')
+end
+
+local function alive(pid)
+  return pid ~= nil and vim.uv.kill(pid, 0) == 0
+end
+
+-- P1 ----------------------------------------------------------------------------------
+suite.test_p_01_without_viewer_vim_ui_open = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local opened
+  with_viewer(t, nil, {}, function(ctx)
+    set_cfg('targets', nil) -- the default html target: no viewer
+    export_html(t, buf)
+    opened = ctx.opened
+  end)
+  cleanup(buf, dir)
+
+  t.eq(opened, { dir .. '/notas.html' })
+  t.eq(next(pd._viewers or {}), nil, 'no viewer recorded')
+end
+
+-- P2 ----------------------------------------------------------------------------------
+suite.test_p_02_starts_the_viewer_instead = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local opened, calls, pid
+  with_viewer(t, nil, {}, function(ctx)
+    export_html(t, buf)
+    calls = viewer_calls(ctx.log, 1)
+    opened = ctx.opened
+    pid = pd._viewers[dir .. '/notas.html']
+    t.ok(alive(pid), 'the viewer is alive and recorded: ' .. vim.inspect(pd._viewers))
+  end)
+  cleanup(buf, dir)
+
+  t.eq(calls, { dir .. '/notas.html' })
+  t.eq(opened, {}, 'vim.ui.open is not called')
+end
+
+suite.test_p_03_detached_and_without_shell = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local seen
+  local real_system = vim.system
+  local viewer = t.root .. '/tests/bin/viewer'
+  ---@diagnostic disable-next-line: duplicate-set-field (replacing it is the point)
+  vim.system = function(cmd, opts, on_exit)
+    if cmd[1] == viewer then
+      seen = { cmd = vim.deepcopy(cmd), detach = opts and opts.detach }
+    end
+    return real_system(cmd, opts, on_exit)
+  end
+  local ok, e = pcall(with_viewer, t, { viewer, '--file={output}', 'x y' }, {}, function()
+    export_html(t, buf)
+  end)
+  vim.system = real_system
+  cleanup(buf, dir)
+  if not ok then
+    error(e, 0)
+  end
+
+  t.eq(seen, { cmd = { viewer, '--file=' .. dir .. '/notas.html', 'x y' }, detach = true },
+    '{output} replaced inside elements, arguments untouched, detached')
+end
+
+-- P3 ----------------------------------------------------------------------------------
+suite.test_p_04_alive_viewer_is_not_started_again = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local calls, pid1, pid2
+  with_viewer(t, nil, {}, function(ctx)
+    export_html(t, buf)
+    viewer_calls(ctx.log, 1)
+    pid1 = pd._viewers[dir .. '/notas.html']
+    export_html(t, buf)
+    vim.wait(300)
+    calls = viewer_calls(ctx.log)
+    pid2 = pd._viewers[dir .. '/notas.html']
+  end)
+  cleanup(buf, dir)
+
+  t.eq(#calls, 1, 'one viewer for two exports: ' .. vim.inspect(calls))
+  t.eq(pid2, pid1)
+end
+
+suite.test_p_05_dead_viewer_is_started_again = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local calls, pid1, pid2
+  with_viewer(t, nil, {}, function(ctx)
+    export_html(t, buf)
+    viewer_calls(ctx.log, 1)
+    pid1 = pd._viewers[dir .. '/notas.html']
+    vim.uv.kill(pid1, 15) -- the user closes the viewer
+    t.ok(vim.wait(WAIT_MS, function() return not alive(pid1) end, 10), 'the viewer did not die')
+    export_html(t, buf)
+    calls = viewer_calls(ctx.log, 2)
+    pid2 = pd._viewers[dir .. '/notas.html']
+  end)
+  cleanup(buf, dir)
+
+  t.eq(#calls, 2, 'started again: ' .. vim.inspect(calls))
+  t.ok(pid2 ~= pid1, 'a new pid')
+end
+
+suite.test_p_06_one_viewer_per_output = function(t)
+  local buf1, _, dir1 = file_buffer('uno.md', { '# Uno' }, 'markdown')
+  local buf2, _, dir2 = file_buffer('dos.md', { '# Dos' }, 'markdown')
+  local calls
+  with_viewer(t, nil, {}, function(ctx)
+    export_html(t, buf1)
+    viewer_calls(ctx.log, 1)
+    export_html(t, buf2)
+    calls = viewer_calls(ctx.log, 2)
+  end)
+  cleanup(buf1, dir1)
+  cleanup(buf2, dir2)
+
+  t.eq(calls, { dir1 .. '/uno.html', dir2 .. '/dos.html' })
+end
+
+-- P4 ----------------------------------------------------------------------------------
+suite.test_p_07_viewer_that_does_not_start = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local notes, events
+  with_viewer(t, { '/no/existe/visor', '{output}' }, {}, function(ctx)
+    notes = ctx.notes
+    events = done_events(function() export_html(t, buf) end)
+  end)
+  cleanup(buf, dir)
+
+  t.ok(find_note(notes, vim.log.levels.WARN, 'could not start the viewer /no/existe/visor'), show(notes))
+  t.eq(#events, 1)
+  t.eq(events[1].ok, true, 'the export itself is a success')
+end
+
+-- P5 ----------------------------------------------------------------------------------
+suite.test_p_08_not_on_error = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local calls
+  with_viewer(t, nil, { FAKE_PANDOC_STDERR = 'stderr/pdf_latex_43.txt', FAKE_PANDOC_CODE = '43' }, function(ctx)
+    export_html(t, buf)
+    vim.wait(300)
+    calls = viewer_calls(ctx.log)
+  end)
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(calls, {})
+end
+
+suite.test_p_09_not_with_open_false_or_to_buffer = function(t)
+  local buf, path, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local calls
+  with_viewer(t, nil, { FAKE_PANDOC_STDOUT = 'stdout/html_basico.html' }, function(ctx)
+    export_html(t, buf, 'file')
+    export_html(t, buf, 'buffer')
+    set_cfg('open', false)
+    export_html(t, buf)
+    vim.wait(300)
+    calls = viewer_calls(ctx.log)
+  end)
+  local out = vim.fn.bufnr('pandoc://html/' .. path)
+  if out ~= -1 then
+    vim.cmd('only')
+    vim.api.nvim_buf_delete(out, { force = true })
+  end
+  cleanup(buf, dir)
+
+  t.eq(calls, {})
+end
+
+-- P6 ----------------------------------------------------------------------------------
+suite.test_p_10_viewer_before_the_event = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local seen
+  local id = vim.api.nvim_create_autocmd('User', {
+    pattern = 'PandocDispatchDone',
+    callback = function(ev) seen = pd._viewers and pd._viewers[ev.data.output] end,
+  })
+  local ok, e = pcall(with_viewer, t, nil, {}, function() export_html(t, buf) end)
+  vim.api.nvim_del_autocmd(id)
+  cleanup(buf, dir)
+  if not ok then
+    error(e, 0)
+  end
+
+  t.ok(type(seen) == 'number', 'the handler sees the viewer pid: ' .. vim.inspect(seen))
 end
 
 return suite

@@ -47,6 +47,9 @@
 --   C9  (8.1) fields() → { targets = {…}, toggles = {…} }: the field names
 --       each schema accepts, sorted. A new table every time.
 --       Used by the documentation test.
+--   C10 (v0.2) A target may have viewer (optional): a non-empty list of
+--       strings, the command that opens its result (P1–P6 in test_init).
+--       Otherwise the error names 'targets.<id>.viewer'.
 --
 -- lint(user): what :checkhealth says about the configuration. Does not modify user.
 --
@@ -64,6 +67,9 @@
 --       ('-', '.' and '?' mean nothing on the toggles screen, and targets
 --       and toggles may share a key: they are on different screens.)
 --   L8  None of the above → { { level = 'ok', msg = 'valid configuration' } }.
+--   L9  (v0.2) A target whose viewer has no '{output}' in any element →
+--       warn 'targets.<id>.viewer: no {output}, the viewer will not know
+--       what to open'. A warn, like L2 and L3: the export still runs.
 --   Entries are sorted by msg (which starts with the path): the order of
 --   pairs must not reach :checkhealth.
 
@@ -99,6 +105,11 @@ local function is_string_list(v)
   return true
 end
 
+-- C10: a command needs at least the program.
+local function is_viewer(v)
+  return is_string_list(v) and #v > 0
+end
+
 -- field → { validator, optional, description for the message }
 local SCALARS = {
   cmd = { 'string' },
@@ -116,6 +127,7 @@ local TARGET = {
   implicit_standalone = { 'boolean' },
   standalone = { 'boolean', true },
   defaults = { 'string', true }, -- C8
+  viewer = { is_viewer, true, 'a non-empty list of strings' }, -- C10
 }
 
 local TOGGLE = {
@@ -309,6 +321,17 @@ function M.lint(user)
         table.sort(paths)
         add('error', "%s: the same key '%s'", table.concat(paths, ', '), key)
       end
+    end
+  end
+
+  -- L9: a viewer that would not know what to open.
+  for _, tg in ipairs(cfg.targets) do
+    local has_output = false
+    for _, arg in ipairs(tg.viewer or {}) do
+      has_output = has_output or arg:find('{output}', 1, true) ~= nil
+    end
+    if tg.viewer and not has_output then
+      add('warn', 'targets.%s.viewer: no {output}, the viewer will not know what to open', tg.id)
     end
   end
 

@@ -83,10 +83,13 @@ toggles may share a key, because they live on different screens.
    ignored in the comparison.
 2. **PDF engine** (H2): `pdf_engine` is executable. This only warns,
    and only if some target writes PDF.
-3. **Configuration** (H3): the entries of `config.lint`.
+3. **Viewers** (H6): only if some target has `viewer`. One line per such
+   target, sorted by id: its program is executable, or a warning.
+4. **Configuration** (H3): the entries of `config.lint`.
+   `lint` also warns about a `viewer` with no `{output}` (L9).
 
 With an invalid configuration, sections 1 and 2 use the defaults and
-section 3 shows the error, so the health check never crashes (H4).
+section 4 shows the error, so the health check never crashes (H4).
 
 `init.output_formats(cmd)` runs `pandoc --list-output-formats` synchronously
 with a 5 s limit. The result is cached per `cmd` for the session, but only

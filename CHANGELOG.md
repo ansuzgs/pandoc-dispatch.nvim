@@ -14,6 +14,10 @@ ways; such changes are listed under **Changed** and explained.
 - `User PandocDispatchDone` autocommand at the end of every export that
   started, with the target, the output file or buffer, success,
   cancellation and the summary in `ev.data` (`:help pandoc-dispatch-events`).
+- `viewer` field of a target: the command that opens its result. It is
+  started once per output file and not again while it is running, since
+  most PDF viewers reload the file themselves (`:help pandoc-dispatch-viewer`).
+  `:checkhealth` checks it.
 
 ### Changed
 

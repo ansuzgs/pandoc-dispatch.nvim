@@ -16,6 +16,7 @@
 ---@field implicit_standalone boolean -- pandoc already implies -s (pdf, docx)
 ---@field standalone? boolean        -- argv always adds -s (latex: a .tex without preamble does not compile)
 ---@field defaults? string           -- pandoc defaults file (-d), 7.1
+---@field viewer? string[]           -- command that opens the result, C10
 
 ---@class pd.Request                  -- what the user asks for
 ---@field path string                 -- absolute path of the input file

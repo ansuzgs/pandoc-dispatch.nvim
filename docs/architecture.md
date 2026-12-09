@@ -96,11 +96,11 @@ numbered list of rules. Each module has its own letter:
 | R1–R9 | `render.lua` | drawing the menu (separate from argv's R) |
 | U1–U9 | `ui.lua` | the menu window |
 | J1–J6 | `job.lua` | background processes |
-| C1–C9, L1–L8 | `config.lua` | configuration, lint |
+| C1–C10, L1–L9 | `config.lua` | configuration, lint |
 | V1–V4 | `defaults.lua` | defaults files |
 | W1–W3 | `formats.lua` | output formats |
-| I, B, S, K, G, X, F, W, O | `tests/unit/test_init.lua` | the shell, by development step |
-| H1–H5 | `tests/unit/test_health.lua` | `:checkhealth` |
+| I, B, S, K, G, X, F, W, O, N, P | `tests/unit/test_init.lua` | the shell, by development step (N: end event, P: viewer) |
+| H1–H6 | `tests/unit/test_health.lua` | `:checkhealth` |
 | V1–V9 | `tests/unit/test_doc.lua` | the documentation stays in sync |
 | E1–E3 | `tests/unit/test_language.lua` | no Spanish left in string literals |
 

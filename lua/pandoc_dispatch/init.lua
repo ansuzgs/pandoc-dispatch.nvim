@@ -228,6 +228,10 @@ end
 local running = {}
 M._running = running
 
+-- P3: output path → pid of the viewer started for it. Exposed for the tests.
+local viewers = {}
+M._viewers = viewers
+
 -- 5d: progress message (:help progress-message). One id per buffer: the
 -- end updates the same message that 'running' created.
 ---@param buf integer
@@ -312,6 +316,46 @@ local function take_log(path)
   return ok and type(log) == 'table' and log or nil
 end
 
+-- Opens a successful result (I23, I24, P1–P5). With a viewer in the target,
+-- starts it unless the one started for this output is still alive: viewers
+-- reload the file themselves. Without one, vim.ui.open.
+---@param target_id string
+---@param output string absolute path
+---@param cfg pd.Config
+local function open_result(target_id, output, cfg)
+  local viewer
+  for _, tg in ipairs(cfg.targets) do
+    if tg.id == target_id then
+      viewer = tg.viewer -- nil for 'x:…' targets and for most catalog ones
+    end
+  end
+
+  if not viewer then
+    -- vim.ui.open does not show its errors: it returns them.
+    local _, err = vim.ui.open(output)
+    if err then
+      notify(('could not open %s: %s'):format(output, err), vim.log.levels.WARN)
+    end
+    return
+  end
+
+  local pid = viewers[output]
+  if pid and vim.uv.kill(pid, 0) == 0 then
+    return -- P3: still open
+  end
+  -- P2: no shell; gsub with a function so a '%' in the path stays literal.
+  local argv = vim.tbl_map(function(arg)
+    return (arg:gsub('{output}', function() return output end))
+  end, viewer)
+  -- vim.system throws if the command cannot start (ENOENT…).
+  local ok, obj = pcall(vim.system, argv, { detach = true }) -- P4: outlives Neovim
+  if ok then
+    viewers[output] = obj.pid
+  else
+    notify(('could not start the viewer %s: %s'):format(viewer[1], obj), vim.log.levels.WARN)
+  end
+end
+
 -- End of an export: progress, quickfix list and opening the result.
 ---@param buf integer
 ---@param target_id string
@@ -372,13 +416,9 @@ local function finish(buf, target_id, c, res, input, open, cfg, log_path)
 
   data.output = c.output -- N4: a file only on success (an old one may be there)
   if c.output and open then
-    -- vim.ui.open does not show its errors: it returns them.
-    local _, err = vim.ui.open(c.output)
-    if err then
-      notify(('could not open %s: %s'):format(c.output, err), vim.log.levels.WARN)
-    end
+    open_result(target_id, c.output, cfg)
   end
-  done()
+  done() -- P6: after the viewer
 end
 
 -- 5c: exports the current buffer to target_id in the background.

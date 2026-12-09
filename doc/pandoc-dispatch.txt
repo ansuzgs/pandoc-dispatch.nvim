@@ -76,7 +76,8 @@ Keys on the main screen:
   {key}   The key of a target opens its screen, where you choose the mode:
             f   to a file, next to the document.
             o   to a file and open it with the system viewer
-                (|vim.ui.open()|).
+                (|vim.ui.open()|), or with the `viewer` of the target
+                (|pandoc-dispatch-viewer|).
             b   to a buffer: the output goes to a scratch
                 buffer named `pandoc://{target}/{file}` in a split on the
                 right, with the filetype of the format. The cursor stays in
@@ -186,6 +187,9 @@ A target is a format in the "Export" section of the menu. Fields:
     defaults            Optional. Name or path of a pandoc defaults file,
                         added as `--defaults` (see
                         |pandoc-dispatch-defaults|).
+    viewer              Optional. Command that opens the result, as a
+                        list: `{ 'zathura', '{output}' }`. See
+                        |pandoc-dispatch-viewer|.
 
 Default targets:
 
@@ -196,6 +200,26 @@ Default targets:
     md     m    gfm     `{file}.gfm.md`
     latex  l    latex   `{file}.latex.tex`  standalone: the .tex pandoc
                                         would compile for the PDF
+
+                                                      *pandoc-dispatch-viewer*
+By default the result is opened with |vim.ui.open()|, which starts a new
+window of the system viewer on every export. Most PDF viewers (zathura,
+sioyek, evince, okular) reload a file when it changes, so one window is
+enough. Give the target a `viewer` and the plugin starts it once: >lua
+    vim.g.pandoc_dispatch = {
+      targets = { pdf = { viewer = { 'zathura', '{output}' } } },
+    }
+<
+- Every `{output}` in the list is replaced by the absolute path of the
+  result, also inside an argument: `'--file={output}'`.
+- The command runs without a shell, detached: it stays open when you quit
+  Neovim.
+- The plugin remembers the process of each output file. While it is alive
+  a new export does not start it again; once you close it, the next export
+  opens it again.
+- It is used when the result would be opened anyway (the `o` mode, or
+  `open`), never on an error.
+- |:checkhealth| checks that the program exists.
 
 ==============================================================================
 5. Toggles                                           *pandoc-dispatch-toggles*
@@ -327,6 +351,7 @@ after the failing one do not run.
 - the targets whose writer that pandoc does not have
   (`pandoc --list-output-formats`);
 - the PDF engine, when some target writes PDF;
+- the viewer of each target that has one (|pandoc-dispatch-viewer|);
 - problems in |g:pandoc_dispatch|: invalid values, unknown keys and fields,
   keys used twice or reserved by the menu.
 
@@ -343,5 +368,8 @@ after the failing one do not run.
   duplicated bibliography if you also switch on "c".
 - The whole buffer is exported: there is no export of a selection or a
   subtree.
+- A `viewer` that hands the file to a running instance and exits at once,
+  as web browsers do, looks dead to the plugin: every export opens it
+  again (a new tab). For HTML, leave the default |vim.ui.open()|.
 
  vim:tw=78:ts=8:ft=help:norl:

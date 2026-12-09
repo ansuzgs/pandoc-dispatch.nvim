@@ -10,6 +10,8 @@ format, pick where the result goes.
   install, the line of the `.tex` to look at.
 - Your own targets and toggles, pandoc defaults files per target, and any
   other output format of your pandoc from the menu.
+- A viewer per target that is opened once and reloads itself (zathura,
+  sioyek…) instead of a new window on every export.
 - A `PandocDispatchDone` event when an export ends, to hook your own
   steps: copy the PDF somewhere, chain another export.
 - No dependencies: Neovim ≥ 0.12 and pandoc ≥ 3.0.

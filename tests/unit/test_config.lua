@@ -1,6 +1,6 @@
 -- tests/unit/test_config.lua — specification of config.lua
 --
--- Rules C1–C9 and L1–L8 are in the header of lua/pandoc_dispatch/config.lua.
+-- Rules C1–C10 and L1–L9 are in the header of lua/pandoc_dispatch/config.lua.
 -- config uses vim (validate, deepcopy, vim.g): it is loaded with require.
 
 local config = require('pandoc_dispatch.config')
@@ -305,11 +305,36 @@ suite.test_24_fields = function(t)
   local config = require('pandoc_dispatch.config')
   local f = config.fields()
   t.eq(f, {
-    targets = { 'binary', 'defaults', 'ext', 'implicit_standalone', 'key', 'label', 'standalone', 'writer' },
+    targets = { 'binary', 'defaults', 'ext', 'implicit_standalone', 'key', 'label', 'standalone', 'viewer', 'writer' },
     toggles = { 'applies_to', 'flag', 'key', 'label', 'needs_standalone' },
   })
   f.targets[1] = 'cambiado'
   t.eq(config.fields().targets[1], 'binary', 'a new table every time')
+end
+
+
+-- C10 (v0.2) -------------------------------------------------------------------------
+suite.test_25_optional_viewer = function(t)
+  local cfg, err = resolve(t, { targets = { pdf = { viewer = { 'zathura', '{output}' } } } })
+  t.eq({ err, cfg and by_id(cfg.targets, 'pdf').viewer }, { nil, { 'zathura', '{output}' } })
+  t.eq(cfg and by_id(cfg.targets, 'html').viewer, nil, 'no viewer by default')
+end
+
+suite.test_26_invalid_viewer = function(t)
+  for _, bad in ipairs({ 'zathura {output}', {}, { 'zathura', 3 }, { cmd = 'zathura' } }) do
+    local cfg, err = resolve(t, { targets = { pdf = { viewer = bad } } })
+    t.eq(cfg, nil, vim.inspect(bad))
+    t.ok(has(err, 'targets.pdf.viewer'), vim.inspect(bad) .. ' → ' .. tostring(err))
+  end
+end
+
+-- L9 (v0.2) --------------------------------------------------------------------------
+suite.test_27_lint_viewer_without_output = function(t)
+  t.eq(lint(t, { targets = { pdf = { viewer = { 'zathura', '--fork' } } } }), {
+    { level = 'warn', msg = 'targets.pdf.viewer: no {output}, the viewer will not know what to open' },
+  })
+  t.eq(lint(t, { targets = { pdf = { viewer = { 'sioyek', '--new-window={output}' } } } }),
+    { { level = 'ok', msg = 'valid configuration' } }, '{output} inside an element counts')
 end
 
 return suite

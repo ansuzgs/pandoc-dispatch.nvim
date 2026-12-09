@@ -45,6 +45,7 @@ suite.test_01_no_configuration_means_the_defaults = function(t)
     pdf_engine = 'xelatex',
     timeout = 120000,
     open = true,
+    diagnostics = true,
     readers = catalog.readers,
     targets = catalog.targets,
     toggles = catalog.toggles,
@@ -62,6 +63,14 @@ suite.test_02_simple_values_are_replaced = function(t)
   local cfg = resolve(t, { cmd = '/opt/pandoc', pdf_engine = 'lualatex', timeout = 5, open = false })
   t.eq({ cfg.cmd, cfg.pdf_engine, cfg.timeout, cfg.open }, { '/opt/pandoc', 'lualatex', 5, false })
   t.eq(cfg.targets, catalog.targets, 'what is not given stays as in defaults')
+end
+
+suite.test_02b_diagnostics = function(t)
+  t.eq(resolve(t, nil).diagnostics, true, 'on by default')
+  t.eq(resolve(t, { diagnostics = false }).diagnostics, false)
+  local cfg, err = config.resolve({ diagnostics = 'no' })
+  t.eq(cfg, nil)
+  t.ok(type(err) == 'string' and err:find('diagnostics', 1, true), tostring(err))
 end
 
 -- C3 ---------------------------------------------------------------------------

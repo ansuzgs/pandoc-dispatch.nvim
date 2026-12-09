@@ -77,6 +77,7 @@
 ---@field pdf_engine string
 ---@field timeout integer
 ---@field open boolean
+---@field diagnostics boolean      -- Q4
 ---@field readers table<string, string>
 ---@field targets pd.Target[]
 ---@field toggles pd.Toggle[]

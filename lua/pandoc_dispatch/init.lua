@@ -316,6 +316,38 @@ local function take_log(path)
   return ok and type(log) == 'table' and log or nil
 end
 
+-- Q1: one namespace for every buffer; the same id on every call.
+local NS = vim.api.nvim_create_namespace('pandoc_dispatch')
+local SEVERITY = { E = vim.diagnostic.severity.ERROR, W = vim.diagnostic.severity.WARN }
+
+-- Q1–Q5: the E and W items with a position in the document, also as
+-- vim.diagnostic. Replaces what the previous export left, so an empty
+-- list (or diagnostics = false) clears it.
+---@param buf integer
+---@param input string absolute path of the document
+---@param items table[] the quickfix items (1-based lnum and col)
+---@param enabled boolean
+local function publish_diagnostics(buf, input, items, enabled)
+  if not vim.api.nvim_buf_is_valid(buf) then
+    return -- Q5: deleted while pandoc ran
+  end
+  local doc = vim.fs.normalize(input)
+  local diags = {}
+  for _, it in ipairs(enabled and items or {}) do
+    -- Q2: not context, not without line, not another file (an include…).
+    if SEVERITY[it.type] and it.lnum and it.filename and vim.fs.normalize(it.filename) == doc then
+      diags[#diags + 1] = {
+        lnum = it.lnum - 1, -- vim.diagnostic is 0-based
+        col = it.col and it.col - 1 or 0,
+        severity = SEVERITY[it.type],
+        message = it.text,
+        source = 'pandoc',
+      }
+    end
+  end
+  vim.diagnostic.set(NS, buf, diags)
+end
+
 -- Opens a successful result (I23, I24, P1–P5). With a viewer in the target,
 -- starts it unless the one started for this output is still alive: viewers
 -- reload the file themselves. Without one, vim.ui.open.
@@ -403,6 +435,7 @@ local function finish(buf, target_id, c, res, input, open, cfg, log_path)
     }
   end
   set_qf(target_id, items)
+  publish_diagnostics(buf, input, items, cfg.diagnostics) -- Q6: before the event
 
   if d.ok and c.output == nil then -- buffer mode (B2)
     data.output_buf = show_output(target_id, input, res.stdout or '', cfg.targets)

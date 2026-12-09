@@ -99,7 +99,7 @@ numbered list of rules. Each module has its own letter:
 | C1–C10, L1–L9 | `config.lua` | configuration, lint |
 | V1–V4 | `defaults.lua` | defaults files |
 | W1–W3 | `formats.lua` | output formats |
-| I, B, S, K, G, X, F, W, O, N, P | `tests/unit/test_init.lua` | the shell, by development step (N: end event, P: viewer) |
+| I, B, S, K, G, X, F, W, O, N, P, Q | `tests/unit/test_init.lua` | the shell, by development step (N: end event, P: viewer, Q: diagnostics) |
 | H1–H6 | `tests/unit/test_health.lua` | `:checkhealth` |
 | V1–V9 | `tests/unit/test_doc.lua` | the documentation stays in sync |
 | E1–E3 | `tests/unit/test_language.lua` | no Spanish left in string literals |

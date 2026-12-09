@@ -249,6 +249,10 @@ calls `finish`.
    `M._viewers[output]`. If that pid is still alive (`vim.uv.kill(pid, 0)`)
    nothing is started: the viewer reloads the file itself. `vim.system`
    *throws* when the program cannot start, hence the `pcall` and the WARN.
+9b. **Diagnostics** (Q1–Q6), right after the quickfix list:
+    `publish_diagnostics` sets the positioned E and W items of the
+    document as `vim.diagnostic` (see
+    [diagnostics.md](diagnostics.md#in-the-buffer-q1q6)).
 10. **`User PandocDispatchDone`** (N1–N6), on every path out of `finish`,
     cancellation included, and always as the last step. `data` carries
     `buf`, `input`, `target`, `mode`, `ok`, `cancelled` and `summary`, plus

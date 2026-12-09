@@ -144,6 +144,13 @@ open            boolean (default `true`)
                 open the result. The `f` and `o` modes of the menu decide
                 for themselves, and `repeat` repeats the mode it repeats.
 
+                                                 *pandoc-dispatch-diagnostics*
+diagnostics     boolean (default `true`)
+                Whether errors and warnings with a line in the document are
+                also shown as |vim.diagnostic| in its buffer (see
+                |pandoc-dispatch-quickfix|). With `false`, any left by an
+                earlier export are cleared at the next one.
+
                                                      *pandoc-dispatch-readers*
 readers         table (default below)
                 Neovim |filetype| to pandoc reader (`--from`). A filetype
@@ -288,6 +295,15 @@ Entries without a type are context from pandoc or LaTeX.
 
 LaTeX noise (prompts such as "Enter file name:", the "Emergency stop" banner)
 and the internal backtraces of pandoc are removed.
+
+The E and W entries with a line in the document are also set as
+|vim.diagnostic| in its buffer, with source `pandoc`, in the namespace
+`pandoc_dispatch`: signs, virtual text and |]d| follow your
+|vim.diagnostic.config()|. Each export replaces those of the previous one,
+whatever its target, and a cancelled export leaves them alone. Entries
+without a line, those of another file (an included one) and the lines of
+LaTeX errors, which refer to the .tex and not to the document, stay only
+in the quickfix list. Turn this off with |pandoc-dispatch-diagnostics|.
 
 ==============================================================================
 8. Events                                             *pandoc-dispatch-events*

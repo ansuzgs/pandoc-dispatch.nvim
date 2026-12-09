@@ -1,0 +1,9 @@
+[
+    {
+        "type": "CouldNotConvertTeXMath",
+        "verbosity": "WARNING",
+        "source": "capitulos/incluido.md",
+        "line": 3,
+        "column": 5
+    }
+]

@@ -220,6 +220,23 @@
 --
 -- The viewer of the tests is tests/bin/viewer: it logs its arguments to
 -- $FAKE_VIEWER_LOG and sleeps $FAKE_VIEWER_SLEEP seconds.
+--
+-- v0.2: diagnostics in the buffer.
+--
+--   Q1  Namespace 'pandoc_dispatch'. At the end of an export that was not
+--       cancelled, the buffer's diagnostics in that namespace are REPLACED
+--       by the E and W items whose file is the document and that have
+--       lnum: { lnum = lnum - 1, col = col - 1 (0 without col),
+--       severity = ERROR | WARN, message = text, source = 'pandoc' }.
+--   Q2  Items without position, of another file or of context (type ''
+--       and 'I') only go to the quickfix list.
+--   Q3  An export without such items clears them. A cancelled one does
+--       not touch them (as I22 with the quickfix list).
+--   Q4  Option diagnostics (boolean, default true). With false nothing is
+--       published, and what an earlier export left is cleared.
+--   Q5  If the buffer no longer exists when the export ends: nothing, and
+--       no error.
+--   Q6  They are published before PandocDispatchDone (N2).
 
 local pd = require('pandoc_dispatch')
 
@@ -2816,6 +2833,181 @@ suite.test_p_10_viewer_before_the_event = function(t)
   end
 
   t.ok(type(seen) == 'number', 'the handler sees the viewer pid: ' .. vim.inspect(seen))
+end
+
+
+-- v0.2: diagnostics in the buffer ---------------------------------------------------
+
+local function ns()
+  return vim.api.nvim_create_namespace('pandoc_dispatch') -- the same id every time
+end
+
+-- The buffer's diagnostics in our namespace, only the fields of Q1.
+local function diags(buf)
+  return vim.tbl_map(function(d)
+    return { lnum = d.lnum, col = d.col, severity = d.severity, message = d.message, source = d.source }
+  end, vim.diagnostic.get(buf, { namespace = ns() }))
+end
+
+-- Twelve lines: the warning of the log fixture is at line 10.
+local function doc_lines()
+  local lines = {}
+  for i = 1, 12 do
+    lines[i] = 'línea ' .. i
+  end
+  return lines
+end
+
+-- Exports buf to html in file mode with env; returns the notes.
+local function export_q(t, buf, env, cfg)
+  local notes
+  with_fake(t, env, function(n)
+    notes = n
+    for k, v in pairs(cfg or {}) do
+      set_cfg(k, v)
+    end
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+  end)
+  reset_qf()
+  return notes
+end
+
+local WARN, ERROR = vim.diagnostic.severity.WARN, vim.diagnostic.severity.ERROR
+
+-- Q1 ----------------------------------------------------------------------------------
+suite.test_q_01_warning_with_position = function(t)
+  local buf, _, dir = file_buffer('doc.md', doc_lines(), 'markdown')
+  export_q(t, buf, AVISOS_LOG)
+  local got = diags(buf)
+  vim.diagnostic.reset(ns(), buf)
+  cleanup(buf, dir)
+
+  t.eq(got, { {
+    lnum = 9, col = 0, severity = WARN, source = 'pandoc',
+    message = "Duplicate link reference '[dup]' at doc.md line 10 column 1",
+  } }, 'only the positioned one; the citation warning has no line (Q2)')
+end
+
+suite.test_q_02_yaml_error = function(t)
+  local buf, _, dir = file_buffer('yaml.md', { '---', 'title: [a', '---' }, 'markdown')
+  export_q(t, buf, { FAKE_PANDOC_STDERR = 'stderr/yaml_64.txt', FAKE_PANDOC_CODE = '64' })
+  local got = diags(buf)
+  vim.diagnostic.reset(ns(), buf)
+  cleanup(buf, dir)
+
+  t.eq(#got, 1, vim.inspect(got))
+  t.eq({ got[1].lnum, got[1].col, got[1].severity, got[1].source }, { 0, 0, ERROR, 'pandoc' })
+  t.ok(got[1].message:find('Error parsing YAML metadata', 1, true), got[1].message)
+end
+
+-- Q2 ----------------------------------------------------------------------------------
+suite.test_q_03_latex_error_only_in_the_quickfix = function(t)
+  local buf, _, dir = file_buffer('doc.md', doc_lines(), 'markdown')
+  local qf
+  with_fake(t, LATEX_43, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    qf = #vim.fn.getqflist()
+  end)
+  reset_qf()
+  local got = diags(buf)
+  cleanup(buf, dir)
+
+  t.ok(qf > 0, 'precondition: the quickfix list has the error')
+  t.eq(got, {}, 'l.NN is a line of the .tex, not of the document')
+end
+
+suite.test_q_04_another_file_is_not_the_buffer = function(t)
+  local buf, _, dir = file_buffer('doc.md', doc_lines(), 'markdown')
+  export_q(t, buf, { FAKE_PANDOC_STDERR = 'stderr/html_aviso_0.txt', FAKE_PANDOC_LOG = 'log/html_aviso_otro_0.json' })
+  local got = diags(buf)
+  cleanup(buf, dir)
+
+  t.eq(got, {}, 'the warning is in capitulos/incluido.md')
+end
+
+-- Q3 ----------------------------------------------------------------------------------
+suite.test_q_05_a_clean_export_clears_them = function(t)
+  local buf, _, dir = file_buffer('doc.md', doc_lines(), 'markdown')
+  export_q(t, buf, AVISOS_LOG)
+  local before = #diags(buf)
+  export_q(t, buf, {})
+  local after = diags(buf)
+  cleanup(buf, dir)
+
+  t.eq(before, 1, 'precondition')
+  t.eq(after, {})
+end
+
+suite.test_q_06_cancelling_does_not_touch_them = function(t)
+  local buf, _, dir = file_buffer('doc.md', doc_lines(), 'markdown')
+  export_q(t, buf, AVISOS_LOG)
+  with_fake(t, { FAKE_PANDOC_SLEEP = '5' }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'file' })
+    pd.cancel()
+    t.ok(wait_free(buf), 'it did not finish on cancel')
+  end)
+  local got = diags(buf)
+  vim.diagnostic.reset(ns(), buf)
+  cleanup(buf, dir)
+
+  t.eq(#got, 1, 'the earlier diagnostic stays: ' .. vim.inspect(got))
+end
+
+-- Q4 ----------------------------------------------------------------------------------
+suite.test_q_07_diagnostics_false = function(t)
+  local buf, _, dir = file_buffer('doc.md', doc_lines(), 'markdown')
+  export_q(t, buf, AVISOS_LOG)
+  local before = #diags(buf)
+  export_q(t, buf, AVISOS_LOG, { diagnostics = false })
+  local after = diags(buf)
+  local qf_note = vim.diagnostic.get(buf) -- nothing in any namespace of ours
+  cleanup(buf, dir)
+
+  t.eq(before, 1, 'precondition')
+  t.eq(after, {}, 'none published, and the earlier one cleared')
+  t.eq(#qf_note, 0)
+end
+
+-- Q5 ----------------------------------------------------------------------------------
+suite.test_q_08_buffer_deleted_during_the_export = function(t)
+  local buf, _, dir = file_buffer('doc.md', doc_lines(), 'markdown')
+  vim.v.errmsg = ''
+  with_fake(t, vim.tbl_extend('force', AVISOS_LOG, { FAKE_PANDOC_SLEEP = '1' }), function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'file' })
+    vim.api.nvim_buf_delete(buf, { force = true })
+    t.ok(wait_free(buf), 'the export did not finish')
+    vim.wait(100)
+  end)
+  reset_qf()
+  local errmsg = vim.v.errmsg
+  cleanup(buf, dir)
+
+  t.eq(errmsg, '', 'no error when the export ends')
+end
+
+-- Q6 ----------------------------------------------------------------------------------
+suite.test_q_09_published_before_the_event = function(t)
+  local buf, _, dir = file_buffer('doc.md', doc_lines(), 'markdown')
+  local seen
+  local id = vim.api.nvim_create_autocmd('User', {
+    pattern = 'PandocDispatchDone',
+    callback = function(ev) seen = #vim.diagnostic.get(ev.data.buf, { namespace = ns() }) end,
+  })
+  local ok, e = pcall(export_q, t, buf, AVISOS_LOG)
+  vim.api.nvim_del_autocmd(id)
+  vim.diagnostic.reset(ns(), buf)
+  cleanup(buf, dir)
+  if not ok then
+    error(e, 0)
+  end
+
+  t.eq(seen, 1)
 end
 
 return suite

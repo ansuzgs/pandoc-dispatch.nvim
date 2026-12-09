@@ -18,9 +18,14 @@ ways; such changes are listed under **Changed** and explained.
   started once per output file and not again while it is running, since
   most PDF viewers reload the file themselves (`:help pandoc-dispatch-viewer`).
   `:checkhealth` checks it.
+- Errors and warnings with a line in the document are also shown as
+  `vim.diagnostic` in its buffer (source `pandoc`). On by default; turn it
+  off with the `diagnostics` option.
 
 ### Changed
 
+- With the new `diagnostics` option on by default, an export that finds
+  positioned problems now marks the buffer too, not only the quickfix list.
 - The interface is now in English: menu, notifications, progress
   messages, quickfix entries and `:checkhealth`. Target and toggle ids and
   keys are unchanged, so existing configurations keep working; only the

@@ -23,8 +23,9 @@
 --
 --   C1  resolve(nil) = a COPY of defaults: modifying the result does not
 --       change defaults. resolve does not modify the user's table.
---   C2  cmd, pdf_engine (string), timeout (number), open (boolean): the
---       user's value replaces the default.
+--   C2  cmd, pdf_engine (string), timeout (number), open and diagnostics
+--       (boolean; diagnostics since v0.2, default true, Q4 in test_init):
+--       the user's value replaces the default.
 --   C3  readers: merged key by key; a false value removes the entry.
 --   C4  targets and toggles are configured as maps id → table | false:
 --       - existing id: only the given fields change; it keeps its place;
@@ -83,6 +84,7 @@ M.defaults = {
   pdf_engine = 'xelatex',
   timeout = 120000, -- ms
   open = true, -- open the result if M.run gets no mode
+  diagnostics = true, -- positioned errors and warnings also as vim.diagnostic
   readers = vim.deepcopy(catalog.readers),
   targets = vim.deepcopy(catalog.targets),
   toggles = vim.deepcopy(catalog.toggles),
@@ -116,6 +118,7 @@ local SCALARS = {
   pdf_engine = { 'string' },
   timeout = { 'number' },
   open = { 'boolean' },
+  diagnostics = { 'boolean' },
 }
 
 local TARGET = {

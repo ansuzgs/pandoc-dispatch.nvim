@@ -116,12 +116,27 @@ The order of the items is always `E`, then `I`, then context.
 - `X: withBinaryFile: does not exist`, with X ending in `.yaml`/`.yml`, is
   a missing defaults file: summary `defaults file not found: X`.
 
+## In the buffer (Q1–Q6)
+
+After `set_qf`, `init.publish_diagnostics` turns the quickfix items into
+`vim.diagnostic` entries in the namespace `pandoc_dispatch`. Only E and W
+items whose file is the document and that have a line qualify; lnum and col
+go from 1-based to 0-based, and `source = 'pandoc'`. In practice that is the
+warnings paired with the JSON log (D9) and the YAML and syntax errors (D10).
+LaTeX errors never qualify: their `l.NN` is a line of the intermediate .tex.
+
+`vim.diagnostic.set` replaces the namespace's entries for the buffer, so an
+export without positions, or with `diagnostics = false`, clears them. A
+cancelled export returns before this step, and a buffer deleted while
+pandoc ran is skipped. It happens before `PandocDispatchDone` (Q6).
+
 ## Fixtures
 
 Each rule is tested against the **real** pandoc output where possible.
 `tests/fixtures/stderr/` holds stderr captured from pandoc 3.7. The name
 says what produced it and the exit code: `pdf_latex_43.txt`,
-`pdf_babel_43.txt`, `yaml_64.txt`… `tests/fixtures/log/` holds a JSON log.
+`pdf_babel_43.txt`, `yaml_64.txt`… `tests/fixtures/log/` holds JSON logs (`html_aviso_otro_0.json` puts its
+warning in another file, for Q2).
 
 Trailing spaces and missing final newlines in these files are part of the
 data (`test_17` fails if an editor strips them). `.editorconfig` turns

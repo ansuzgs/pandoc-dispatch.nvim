@@ -3081,11 +3081,15 @@ end
 suite.test_z_01_the_selection_goes_through_stdin = function(t)
   local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
   local read, argv = run_range(t, buf, 'html', { range = { 8, 9 }, mode = 'file' })
+  -- Real paths, before cleanup deletes dir: the temporary directory may be
+  -- a symbolic link (macOS), and the shell reports the physical path.
+  local cwd = argv and vim.uv.fs_realpath(argv[1])
+  local real_dir = vim.uv.fs_realpath(dir)
   cleanup(buf, dir)
 
   t.eq(read, { '---', 'title: Informe', '---', '# Dos', 'texto dos', '' },
     'the YAML block, the lines and a final newline')
-  t.eq(argv and argv[1], dir, 'cwd is the document folder')
+  t.eq(cwd, real_dir, 'cwd is the document folder')
   t.ok(argv and not vim.tbl_contains(argv, '--'), 'no -- input: ' .. vim.inspect(argv))
   t.ok(argv and vim.tbl_contains(argv, '--output=doc.L8-9.html'), vim.inspect(argv))
 end

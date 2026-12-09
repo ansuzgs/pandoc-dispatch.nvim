@@ -133,7 +133,7 @@ This turns a buffer into a `pd.Request`:
 
 ### Building the command: `M._command_for` and `argv.build`
 
-`argv.build(req, targets, toggles)` is pure, and its contract (R1–R15) is the
+`argv.build(req, targets, toggles)` is pure, and its contract (R1–R17) is the
 most detailed in the code base. The canonical order is:
 
 ```
@@ -168,9 +168,27 @@ The decisions worth knowing:
 `_command_for` then replaces `cmd[1]` (`'pandoc'`) with `cfg.cmd`, which
 keeps `argv` independent of the configuration (I8).
 
+### A range of lines (Z1–Z6)
+
+`:[range]PandocDispatch run html` reaches `M.command(fargs, { l1, l2 })`
+and then `M.run('html', { range = { l1, l2 } })`. A range with any other
+subcommand is a WARN for now. With a range:
+
+- `req.range` makes `argv.build` leave out `-- input` (pandoc reads stdin)
+  and name the output `<base>.L<first>-<last>.<ext>` (R16, R17).
+- After `_command_for` has saved the buffer, `selection.slice` takes those
+  lines and prepends the document's YAML block when the range comes after
+  it (Y1). The joined lines, with a final newline, are `job.run`'s `stdin`
+  (J7). An invalid range is an ERROR and nothing starts.
+- `finish` receives the selection: it maps stdin positions back to the
+  document (Z3), names the progress `html (lines 10–40)` and the output
+  buffer `pandoc://html/<path>:10-40`, and adds `range` to the event data.
+- `last[buf]` is not updated (Z6), so `repeat` keeps repeating the last
+  whole-document export.
+
 ### Starting the process: `job.run`
 
-`job.run(cmd, { cwd, timeout }, on_done)` wraps `vim.system`:
+`job.run(cmd, { cwd, timeout, stdin }, on_done)` wraps `vim.system`:
 
 - It returns the handle at once and never calls `:wait()` (J2). The editor
   stays usable while pandoc runs.

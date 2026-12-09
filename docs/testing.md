@@ -98,7 +98,7 @@ leaves state behind breaks the next one in confusing ways.
 
 | File | Style |
 |---|---|
-| `test_argv`, `test_diagnose`, `test_fsm`, `test_render`, `test_defaults`, `test_formats` | **tables of cases**: input, expected output. Fast and exhaustive. |
+| `test_argv`, `test_diagnose`, `test_fsm`, `test_render`, `test_defaults`, `test_formats`, `test_selection` | **tables of cases**: input, expected output. Fast and exhaustive. |
 | `test_targets` | invariants of the default catalog (unique keys, valid flags, no output extension that is also an input one) |
 | `test_config` | pure-ish: `resolve` and `lint` on tables |
 | `test_job`, `test_fake_pandoc` | real processes |

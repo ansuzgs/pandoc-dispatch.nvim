@@ -1,0 +1,9 @@
+[
+    {
+        "type": "CouldNotConvertTeXMath",
+        "verbosity": "WARNING",
+        "source": "",
+        "line": 5,
+        "column": 3
+    }
+]

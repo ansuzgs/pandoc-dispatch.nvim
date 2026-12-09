@@ -142,4 +142,15 @@ suite.test_08_run_does_not_block = function(t)
   wait_done(t, rec)
 end
 
+
+-- J7 ----------------------------------------------------------------------------
+suite.test_09_stdin = function(t)
+  local dump = vim.fn.tempname()
+  local h, _, rec = start(t, { '--to=html' }, { FAKE_PANDOC_STDIN = dump }, { stdin = '# Hola\nmundo\n' })
+  t.ok(h, 'it did not start')
+  t.ok(vim.wait(WAIT_MS, function() return rec.calls == 1 end, 10), 'on_done was not called')
+  t.eq(vim.fn.readfile(dump), { '# Hola', 'mundo' })
+  vim.fn.delete(dump)
+end
+
 return suite

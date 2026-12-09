@@ -294,4 +294,16 @@ suite.test_29_backtrace_removed_with_any_code = function(t)
   t.eq(d.items, { E('algo falló'), C('detalle') })
 end
 
+
+-- D15 (v0.2) --------------------------------------------------------------------
+suite.test_30_yaml_error_from_stdin = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local d = diagnose.parse({ code = 64, signal = 0, stderr = t.fixture('stderr/yaml_stdin_64.txt') })
+  t.eq(d.items[1], {
+    type = 'E',
+    text = 'Error parsing YAML metadata at (line 1, column 1):',
+    source = '', lnum = 1, col = 1,
+  })
+end
+
 return suite

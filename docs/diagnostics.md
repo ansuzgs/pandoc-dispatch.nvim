@@ -130,6 +130,17 @@ export without positions, or with `diagnostics = false`, clears them. A
 cancelled export returns before this step, and a buffer deleted while
 pandoc ran is skipped. It happens before `PandocDispatchDone` (Q6).
 
+## Selections (D15, Z3)
+
+When a range is exported (`:'<,'>PandocDispatch run html`), pandoc reads
+stdin. Its log then says `"source": ""`, and a YAML error says
+`at (line N, column M)` without a file name; D15 turns the latter into
+`source = ''` too. In `finish`, an item with `source == ''` belongs to the
+document, and its line goes through `selection.map`: lines of the YAML
+block that was prepended keep their number (the block is at the top of
+the document), the rest are shifted to where the range starts. The text
+of the message is not rewritten, so it still quotes pandoc's line.
+
 ## Fixtures
 
 Each rule is tested against the **real** pandoc output where possible.

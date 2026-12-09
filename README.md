@@ -10,6 +10,8 @@ format, pick where the result goes.
   install, the line of the `.tex` to look at.
 - Your own targets and toggles, pandoc defaults files per target, and any
   other output format of your pandoc from the menu.
+- Export only a range of lines (`:'<,'>PandocDispatch run pdf`), with the
+  document's YAML metadata so citations still resolve.
 - Errors and warnings with a line also show up as diagnostics in the
   buffer, next to the text that caused them.
 - A viewer per target that is opened once and reloads itself (zathura,

@@ -326,4 +326,41 @@ suite.test_33_provides_removes_the_flag = function(t)
   }, 'the profile enables citeproc: no --citeproc')
 end
 
+
+-- R16, R17 (v0.2) ------------------------------------------------------------------
+suite.test_34_range_reads_stdin = function(t)
+  local argv = t.load_pure('pandoc_dispatch.argv')
+  local catalog = t.load_pure('pandoc_dispatch.targets')
+  local got = argv.build(request({ range = { 10, 40 } }), catalog.targets, catalog.toggles)
+  t.eq(got and { got.cmd, got.cwd, got.output }, {
+    { 'pandoc', '--from=markdown', '--to=html', '--output=ejemplo.L10-40.html' },
+    '/tmp/doc', '/tmp/doc/ejemplo.L10-40.html',
+  })
+end
+
+suite.test_35_range_compound_ext_and_log = function(t)
+  local argv = t.load_pure('pandoc_dispatch.argv')
+  local catalog = t.load_pure('pandoc_dispatch.targets')
+  local got = argv.build(request({ target_id = 'md', range = { 3, 3 }, log = '/tmp/l.json' }),
+    catalog.targets, catalog.toggles)
+  t.eq(got and got.cmd, {
+    'pandoc', '--from=markdown', '--to=gfm', '--output=ejemplo.L3-3.gfm.md', '--log=/tmp/l.json',
+  })
+end
+
+suite.test_36_range_to_buffer = function(t)
+  local argv = t.load_pure('pandoc_dispatch.argv')
+  local catalog = t.load_pure('pandoc_dispatch.targets')
+  local got = argv.build(request({ mode = 'buffer', range = { 1, 5 } }), catalog.targets, catalog.toggles)
+  t.eq(got and { got.cmd, got.output }, { { 'pandoc', '--from=markdown', '--to=html' }, nil })
+end
+
+suite.test_37_range_does_not_change_the_request = function(t)
+  local argv = t.load_pure('pandoc_dispatch.argv')
+  local catalog = t.load_pure('pandoc_dispatch.targets')
+  local req = request({ range = { 2, 4 } })
+  argv.build(req, catalog.targets, catalog.toggles)
+  t.eq(req.range, { 2, 4 })
+end
+
 return suite

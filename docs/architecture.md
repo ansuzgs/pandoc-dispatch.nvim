@@ -23,6 +23,7 @@ lua/pandoc_dispatch/
   targets.lua   pure data: default targets, toggles and readers
   defaults.lua  pure: pandoc defaults files (where to look, citeproc)
   formats.lua   pure: pandoc's output formats, targets for the 'x' key
+  selection.lua pure: a range of lines → pandoc's stdin, and lines back
   types.lua     LuaLS type annotations only (pd.Request, pd.Command…)
 doc/pandoc-dispatch.txt         user manual (:help pandoc-dispatch)
 tests/run.lua                   test runner
@@ -90,16 +91,17 @@ numbered list of rules. Each module has its own letter:
 
 | Prefix | Where | Topic |
 |---|---|---|
-| R1–R15 | `argv.lua` | the pandoc command line |
-| D1–D14 | `diagnose.lua` | reading pandoc's result |
+| R1–R17 | `argv.lua` | the pandoc command line |
+| D1–D15 | `diagnose.lua` | reading pandoc's result |
 | F1–F16 | `fsm.lua` | the menu state machine |
 | R1–R9 | `render.lua` | drawing the menu (separate from argv's R) |
 | U1–U9 | `ui.lua` | the menu window |
-| J1–J6 | `job.lua` | background processes |
+| J1–J7 | `job.lua` | background processes |
+| Y1–Y4 | `selection.lua` | a range of lines as pandoc's stdin |
 | C1–C10, L1–L9 | `config.lua` | configuration, lint |
 | V1–V4 | `defaults.lua` | defaults files |
 | W1–W3 | `formats.lua` | output formats |
-| I, B, S, K, G, X, F, W, O, N, P, Q | `tests/unit/test_init.lua` | the shell, by development step (N: end event, P: viewer, Q: diagnostics) |
+| I, B, S, K, G, X, F, W, O, N, P, Q, Z | `tests/unit/test_init.lua` | the shell, by development step (N: end event, P: viewer, Q: diagnostics, Z: ranges) |
 | H1–H6 | `tests/unit/test_health.lua` | `:checkhealth` |
 | V1–V9 | `tests/unit/test_doc.lua` | the documentation stays in sync |
 | E1–E3 | `tests/unit/test_language.lua` | no Spanish left in string literals |

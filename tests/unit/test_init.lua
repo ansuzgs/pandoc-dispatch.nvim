@@ -237,6 +237,24 @@
 --   Q5  If the buffer no longer exists when the export ends: nothing, and
 --       no error.
 --   Q6  They are published before PandocDispatchDone (N2).
+--
+-- v0.2: exporting a range of lines (part 1: run).
+--
+--   Z1  :[range]PandocDispatch run <id> → M.run(id, { range = { l1, l2 } })
+--       (M.command(fargs, range)). Without a range, as before. A range with
+--       another subcommand, or none → WARN 'a range only works with run'
+--       and nothing else.
+--   Z2  With opts.range: the buffer is saved first (I5); its lines go
+--       through selection.slice, and the text (lines joined with '\n' plus
+--       a final '\n') is pandoc's stdin; argv gets req.range (R16, R17).
+--       An invalid range → ERROR with slice's error, and no process.
+--   Z3  Items with source '' (stdin) and a line point to the document,
+--       with lnum = selection.map(lnum): quickfix and diagnostics (Q1).
+--   Z4  The progress text is '<id> (lines A–B): …' (exporting and the end);
+--       the PandocDispatchDone data carry range = { A, B } (nil without).
+--   Z5  Buffer mode: the output buffer is 'pandoc://<id>/<path>:A-B'.
+--   Z6  For now a ranged export does NOT update last[buf]: repeat would
+--       export the whole document (part 2 changes this).
 
 local pd = require('pandoc_dispatch')
 
@@ -3008,6 +3026,243 @@ suite.test_q_09_published_before_the_event = function(t)
   end
 
   t.eq(seen, 1)
+end
+
+
+-- v0.2: exporting a range of lines --------------------------------------------------
+
+local SEL_DOC = {
+  '---',            -- 1
+  'title: Informe', -- 2
+  '---',            -- 3
+  '',               -- 4
+  '# Uno',          -- 5
+  'texto uno',      -- 6
+  'más texto',      -- 7
+  '# Dos',          -- 8
+  'texto dos',      -- 9
+}
+
+-- Exports buf to target with opts; returns what pandoc read, its argv and
+-- the notes. env is added to FAKE_PANDOC_STDIN / FAKE_PANDOC_ARGV.
+local function run_range(t, buf, target, opts, env)
+  local dir = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ':h')
+  local stdin, dump = dir .. '/stdin.txt', dir .. '/argv.txt'
+  local notes
+  with_fake(t, vim.tbl_extend('force', { FAKE_PANDOC_STDIN = stdin, FAKE_PANDOC_ARGV = dump }, env or {}),
+    function(n)
+      notes = n
+      vim.api.nvim_set_current_buf(buf)
+      pd.run(target, opts)
+      wait_free(buf)
+    end)
+  local read = vim.fn.filereadable(stdin) == 1 and vim.fn.readfile(stdin, 'b') or nil
+  vim.fn.delete(stdin)
+  return read, take_argv(dump), notes
+end
+
+-- Z2 ---------------------------------------------------------------------------------
+suite.test_z_01_the_selection_goes_through_stdin = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local read, argv = run_range(t, buf, 'html', { range = { 8, 9 }, mode = 'file' })
+  cleanup(buf, dir)
+
+  t.eq(read, { '---', 'title: Informe', '---', '# Dos', 'texto dos', '' },
+    'the YAML block, the lines and a final newline')
+  t.eq(argv and argv[1], dir, 'cwd is the document folder')
+  t.ok(argv and not vim.tbl_contains(argv, '--'), 'no -- input: ' .. vim.inspect(argv))
+  t.ok(argv and vim.tbl_contains(argv, '--output=doc.L8-9.html'), vim.inspect(argv))
+end
+
+suite.test_z_02_unsaved_changes_are_saved_first = function(t)
+  local buf, path, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  vim.api.nvim_buf_set_lines(buf, 8, 9, false, { 'texto dos, cambiado' })
+  local read = run_range(t, buf, 'html', { range = { 9, 9 }, mode = 'file' })
+  local on_disk = vim.fn.readfile(path)[9]
+  cleanup(buf, dir)
+
+  t.eq(read and read[4], 'texto dos, cambiado')
+  t.eq(on_disk, 'texto dos, cambiado', 'saved as in I5')
+end
+
+suite.test_z_03_invalid_range = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local read, argv, notes = run_range(t, buf, 'html', { range = { 5, 20 } })
+  cleanup(buf, dir)
+
+  t.eq({ read, argv }, { nil, nil }, 'pandoc was not started')
+  t.ok(find_note(notes, vim.log.levels.ERROR, '5-20'), show(notes))
+end
+
+-- Z3 ---------------------------------------------------------------------------------
+suite.test_z_04_positions_point_to_the_document = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local qf, dg
+  with_fake(t, { FAKE_PANDOC_STDERR = 'stderr/html_aviso_0.txt', FAKE_PANDOC_LOG = 'log/stdin_aviso_0.json' },
+    function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('html', { range = { 6, 9 }, mode = 'file' })
+      t.ok(wait_free(buf), 'the export did not finish')
+      qf = vim.fn.getqflist()
+    end)
+  reset_qf()
+  dg = diags(buf)
+  vim.diagnostic.reset(ns(), buf)
+  cleanup(buf, dir)
+
+  -- stdin: 3 lines of YAML + lines 6–9; pandoc's line 5 is line 7.
+  t.eq(#qf, 1, vim.inspect(qf))
+  t.eq({ qf[1].bufnr == buf, qf[1].lnum, qf[1].col }, { true, 7, 3 })
+  t.eq({ #dg, dg[1] and dg[1].lnum }, { 1, 6 })
+end
+
+suite.test_z_05_yaml_error_inside_the_prepended_block = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local qf
+  with_fake(t, { FAKE_PANDOC_STDERR = 'stderr/yaml_stdin_64.txt', FAKE_PANDOC_CODE = '64' }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { range = { 8, 9 }, mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    qf = vim.fn.getqflist()
+  end)
+  reset_qf()
+  vim.diagnostic.reset(ns(), buf)
+  cleanup(buf, dir)
+
+  t.eq({ qf[1] and qf[1].bufnr == buf, qf[1] and qf[1].lnum }, { true, 1 }, 'line 1 of the document: the YAML')
+end
+
+-- Z4 ---------------------------------------------------------------------------------
+suite.test_z_06_progress_and_event = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local texts, events
+  with_progress(t, {}, function(ev)
+    events = done_events(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('html', { range = { 5, 7 }, mode = 'file' })
+      t.ok(wait_free(buf), 'the export did not finish')
+    end)
+    texts = vim.tbl_map(function(e) return e.text end, ev)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(texts, { 'html (lines 5–7): exporting…', 'html (lines 5–7): ok' })
+  t.eq({ events[1] and events[1].range, events[1] and events[1].output }, { { 5, 7 }, dir .. '/doc.L5-7.html' })
+end
+
+suite.test_z_07_no_range_in_the_event_without_range = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local events
+  with_fake(t, {}, function()
+    events = done_events(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('html', { mode = 'file' })
+      t.ok(wait_free(buf), 'the export did not finish')
+    end)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(events[1] and events[1].range, nil)
+end
+
+-- Z5 ---------------------------------------------------------------------------------
+suite.test_z_08_output_buffer_name = function(t)
+  local buf, path, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local out
+  with_fake(t, { FAKE_PANDOC_STDOUT = 'stdout/html_basico.html' }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { range = { 5, 7 }, mode = 'buffer' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    out = vim.fn.bufnr('pandoc://html/' .. path .. ':5-7')
+  end)
+  if out ~= -1 then
+    vim.cmd('only')
+    vim.api.nvim_buf_delete(out, { force = true })
+  end
+  cleanup(buf, dir)
+
+  t.ok(out ~= -1, 'expected the buffer pandoc://html/<path>:5-7')
+end
+
+-- Z6 ---------------------------------------------------------------------------------
+suite.test_z_09_last_is_not_updated = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local before, after
+  with_fake(t, {}, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('docx', { mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    before = vim.deepcopy(pd._last[buf])
+    pd.run('html', { range = { 5, 7 }, mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    after = vim.deepcopy(pd._last[buf])
+  end)
+  cleanup(buf, dir)
+
+  t.eq(before and before.target, 'docx', 'precondition')
+  t.eq(after, before, 'the ranged export left last as it was')
+end
+
+-- Z1 ---------------------------------------------------------------------------------
+suite.test_z_10_command_with_range = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  if vim.fn.exists(':PandocDispatch') ~= 2 then
+    vim.g.loaded_pandoc_dispatch = nil
+    dofile(t.root .. '/plugin/pandoc_dispatch.lua')
+  end
+  local stdin = dir .. '/stdin.txt'
+  with_fake(t, { FAKE_PANDOC_STDIN = stdin }, function()
+    vim.api.nvim_set_current_buf(buf)
+    vim.cmd('5,6PandocDispatch run html')
+    t.ok(wait_free(buf), 'the export did not finish')
+  end)
+  local read = vim.fn.filereadable(stdin) == 1 and vim.fn.readfile(stdin) or nil
+  local made = vim.uv.fs_stat(dir .. '/doc.L5-6.html') ~= nil
+  cleanup(buf, dir)
+
+  t.eq(read, { '---', 'title: Informe', '---', '# Uno', 'texto uno' })
+  t.ok(made, 'doc.L5-6.html')
+end
+
+suite.test_z_11_command_without_range_is_unchanged = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local made
+  with_fake(t, {}, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.command({ 'run', 'html' }, nil)
+    t.ok(wait_free(buf), 'the export did not finish')
+    made = vim.uv.fs_stat(dir .. '/doc.html') ~= nil
+  end)
+  cleanup(buf, dir)
+
+  t.ok(made, 'the whole document, as before')
+end
+
+suite.test_z_12_range_with_another_subcommand = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local notes, opened = nil, false
+  local real_open = pd.open
+  ---@diagnostic disable-next-line: duplicate-set-field (replacing it is the point)
+  pd.open = function() opened = true end
+  local ok, e = pcall(with_fake, t, {}, function(n)
+    notes = n
+    vim.api.nvim_set_current_buf(buf)
+    pd.command({}, { 5, 6 })
+    pd.command({ 'repeat' }, { 5, 6 })
+  end)
+  pd.open = real_open
+  cleanup(buf, dir)
+  if not ok then
+    error(e, 0)
+  end
+
+  t.eq(opened, false, 'the menu does not open')
+  t.eq(#vim.tbl_filter(function(n)
+    return n.level == vim.log.levels.WARN and n.msg:find('a range only works with run', 1, true) ~= nil
+  end, notes or {}), 2, show(notes))
+  t.eq(pd._running[buf], nil, 'nothing started')
 end
 
 return suite

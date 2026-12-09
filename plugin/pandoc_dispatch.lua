@@ -4,9 +4,11 @@ end
 vim.g.loaded_pandoc_dispatch = true
 
 vim.api.nvim_create_user_command('PandocDispatch', function(opts)
-  require('pandoc_dispatch').command(opts.fargs)
+  -- Z1: :'<,'>PandocDispatch run html exports only those lines.
+  require('pandoc_dispatch').command(opts.fargs, opts.range > 0 and { opts.line1, opts.line2 } or nil)
 end, {
   nargs = '*',
+  range = true,
   desc = 'pandoc-dispatch: export with pandoc',
   complete = function(arglead, cmdline, _)
     -- Only the first word after the command is completed

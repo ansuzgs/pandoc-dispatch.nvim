@@ -34,6 +34,12 @@ if [ -n "${FAKE_PANDOC_ARGV:-}" ]; then
   printf '%s\n' "$PWD" "$@" > "$FAKE_PANDOC_ARGV"
 fi
 
+# 1b. Copy stdin to a file (selections are sent through stdin). Only when
+#     asked: otherwise stdin is not read at all.
+if [ -n "${FAKE_PANDOC_STDIN:-}" ]; then
+  cat > "$FAKE_PANDOC_STDIN"
+fi
+
 # 2. Copy the fixture to stderr (before sleeping: a timeout brings it too).
 if [ -n "${FAKE_PANDOC_STDERR:-}" ]; then
   cat "$fix/$FAKE_PANDOC_STDERR" >&2

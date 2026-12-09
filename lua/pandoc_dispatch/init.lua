@@ -91,7 +91,7 @@ end
 ---@param target_id string
 -- 5.2: opts.config, the configuration already resolved (else config.get()).
 -- 6.1: opts.log, the path of the JSON log pandoc must write.
----@param opts? { mode?: string, toggles?: table<string, boolean>, config?: pd.Config, log?: string }
+---@param opts? { mode?: string, toggles?: table<string, boolean>, config?: pd.Config, log?: string, range?: integer[] }
 ---@return pd.Request|nil
 ---@return string|nil err
 function M._request_for(buf, target_id, opts)
@@ -126,6 +126,7 @@ function M._request_for(buf, target_id, opts)
     pdf_engine = cfg.pdf_engine,
     readers = cfg.readers,
     log = opts.log,
+    range = opts.range, -- R16, R17
     provides = provides_for(find_target(cfg, target_id), vim.fn.fnamemodify(name, ':p:h')),
   }
 end
@@ -133,7 +134,7 @@ end
 -- 5b: from the buffer to the command ready to run (without running it).
 ---@param buf integer
 ---@param target_id string
----@param opts? { mode?: string, toggles?: table<string, boolean>, config?: pd.Config, log?: string }
+---@param opts? { mode?: string, toggles?: table<string, boolean>, config?: pd.Config, log?: string, range?: integer[] }
 ---@return pd.Command|nil
 ---@return string|nil err
 function M._command_for(buf, target_id, opts)
@@ -147,7 +148,7 @@ function M._command_for(buf, target_id, opts)
   end
 
   local req, err = M._request_for(buf, target_id,
-    { mode = opts.mode, toggles = opts.toggles, config = cfg, log = opts.log })
+    { mode = opts.mode, toggles = opts.toggles, config = cfg, log = opts.log, range = opts.range })
   if not req then
     return nil, err
   end
@@ -388,6 +389,14 @@ local function open_result(target_id, output, cfg)
   end
 end
 
+-- Z4: what the progress messages call the export.
+---@param target_id string
+---@param sel? pd.Selection
+---@return string
+local function label_for(target_id, sel)
+  return sel and ('%s (lines %d–%d)'):format(target_id, sel.first, sel.last) or target_id
+end
+
 -- End of an export: progress, quickfix list and opening the result.
 ---@param buf integer
 ---@param target_id string
@@ -397,7 +406,7 @@ end
 ---@param open boolean open the result on success (M.run decides)
 ---@param cfg pd.Config the one in force when it started
 ---@param log_path string the --log= of this export
-local function finish(buf, target_id, c, res, input, open, cfg, log_path)
+local function finish(buf, target_id, c, res, input, open, cfg, log_path, sel)
   local d = require('pandoc_dispatch.diagnose').parse(res, take_log(log_path))
 
   -- N1–N4: User PandocDispatchDone, on every ending, as the LAST step (N2),
@@ -406,6 +415,7 @@ local function finish(buf, target_id, c, res, input, open, cfg, log_path)
   local data = {
     buf = buf, input = input, target = target_id, mode = c.output and 'file' or 'buffer',
     ok = d.ok, cancelled = d.cancelled, summary = d.summary,
+    range = sel and { sel.first, sel.last } or nil, -- Z4
   }
   local function done()
     -- N6: no pcall. Neovim catches and reports a failing handler itself,
@@ -414,7 +424,7 @@ local function finish(buf, target_id, c, res, input, open, cfg, log_path)
   end
 
   -- Cancelled is 'failed' too: 'cancel' is a REQUEST to cancel, not an end.
-  progress(buf, target_id, d.ok and 'success' or 'failed', d.summary)
+  progress(buf, label_for(target_id, sel), d.ok and 'success' or 'failed', d.summary)
 
   if d.cancelled then
     return done() -- the user asked for it: no quickfix, nothing to open
@@ -424,11 +434,17 @@ local function finish(buf, target_id, c, res, input, open, cfg, log_path)
   -- continuation ('|| text') and cannot be jumped to.
   local items = {}
   for _, item in ipairs(d.items) do
+    local source, lnum = item.source, item.lnum
+    if sel and source == '' then
+      -- Z3: '' is stdin, that is, the selection: back to the document.
+      source = nil
+      lnum = lnum and require('pandoc_dispatch.selection').map(sel, lnum)
+    end
     items[#items + 1] = {
       -- G3: source is relative to the directory where pandoc ran.
-      filename = item.source and vim.fs.joinpath(c.cwd, item.source)
+      filename = source and vim.fs.joinpath(c.cwd, source)
         or ((item.type == 'E' or item.type == 'W') and input or nil), -- X6: neither context nor actions
-      lnum = item.lnum,
+      lnum = lnum,
       col = item.col,
       type = item.type,
       text = item.text,
@@ -438,7 +454,9 @@ local function finish(buf, target_id, c, res, input, open, cfg, log_path)
   publish_diagnostics(buf, input, items, cfg.diagnostics) -- Q6: before the event
 
   if d.ok and c.output == nil then -- buffer mode (B2)
-    data.output_buf = show_output(target_id, input, res.stdout or '', cfg.targets)
+    -- Z5: the range in the name, apart from the whole document's buffer.
+    local shown = sel and ('%s:%d-%d'):format(input, sel.first, sel.last) or input
+    data.output_buf = show_output(target_id, shown, res.stdout or '', cfg.targets)
   end
 
   if not d.ok then
@@ -456,8 +474,9 @@ end
 
 -- 5c: exports the current buffer to target_id in the background.
 -- 4.5: opts = { mode = 'file'|'open'|'buffer', toggles } (see I29–I33).
+-- v0.2: opts.range = { first, last } exports only those lines (Z1–Z6).
 ---@param target_id string
----@param opts? { mode?: string, toggles?: table<string, boolean>, target?: pd.Target }
+---@param opts? { mode?: string, toggles?: table<string, boolean>, target?: pd.Target, range?: integer[] }
 function M.run(target_id, opts)
   opts = opts or {}
   -- Fixed here: when pandoc ends, the user may be in another buffer.
@@ -506,18 +525,32 @@ function M.run(target_id, opts)
   -- G1: a new log per export (two at once in different buffers).
   local log_path = vim.fn.tempname() .. '.json'
   local c, err = M._command_for(buf, target_id,
-    { mode = argv_mode, toggles = toggles, config = cfg, log = log_path })
+    { mode = argv_mode, toggles = toggles, config = cfg, log = log_path, range = opts.range })
   if not c then
     notify(err, vim.log.levels.ERROR)
     return
   end
 
+  -- Z2: the lines come from the buffer AFTER _command_for, which saved it
+  -- (I5): what pandoc reads is what is on disk.
+  local sel, stdin
+  if opts.range then
+    local sel_err
+    sel, sel_err = require('pandoc_dispatch.selection').slice(
+      vim.api.nvim_buf_get_lines(buf, 0, -1, false), opts.range[1], opts.range[2])
+    if not sel then
+      notify(sel_err, vim.log.levels.ERROR)
+      return
+    end
+    stdin = table.concat(sel.lines, '\n') .. '\n'
+  end
+
   local handle, job_err = require('pandoc_dispatch.job').run(
     c.cmd,
-    { cwd = c.cwd, timeout = cfg.timeout },
+    { cwd = c.cwd, timeout = cfg.timeout, stdin = stdin },
     function(res)
       running[buf] = nil -- ALWAYS and first: success, failure, timeout or cancelled
-      finish(buf, target_id, c, res, input, open, cfg, log_path)
+      finish(buf, target_id, c, res, input, open, cfg, log_path, sel)
     end
   )
   if not handle then
@@ -532,11 +565,15 @@ function M.run(target_id, opts)
   -- S1: only here, once the process has started. opts.mode as is (nil
   -- included): repeating a 'run html' still follows the configured open.
   -- O5: target_def so that repeat_last can synthesise it again.
-  last[buf] = {
-    target = target_id, mode = opts.mode, toggles = vim.deepcopy(toggles), target_def = opts.target,
-  }
+  -- Z6: for now a range is not remembered: repeat would export the whole
+  -- document, which is not what was asked for.
+  if not sel then
+    last[buf] = {
+      target = target_id, mode = opts.mode, toggles = vim.deepcopy(toggles), target_def = opts.target,
+    }
+  end
   -- Only now: if it did not start, a 'running' would stay forever.
-  progress(buf, target_id, 'running', 'exporting…')
+  progress(buf, label_for(target_id, sel), 'running', 'exporting…')
 end
 
 -- 5.1: repeats the current buffer's last export without opening the menu.
@@ -572,7 +609,7 @@ local subcommands = {
   menu = function(_) M.open() end,
   ['repeat'] = function(_) M.repeat_last() end, -- 'repeat' is a reserved word in Lua
   cancel = function(_) M.cancel() end,
-  run = function(args) M.run(args[1]) end,
+  run = function(args, range) M.run(args[1], { range = range }) end,
 }
 
 function M.subcommand_names()
@@ -581,14 +618,20 @@ function M.subcommand_names()
   return names
 end
 
-function M.command(fargs)
+---@param fargs string[]
+---@param range? integer[] { line1, line2 } when the command was given a range
+function M.command(fargs, range)
   local name = fargs[1] or 'menu'
   local handler = subcommands[name]
   if not handler then
     vim.notify(('pandoc-dispatch: unknown subcommand "%s"'):format(name), vim.log.levels.ERROR)
     return
   end
-  handler(vim.list_slice(fargs, 2))
+  if range and name ~= 'run' then -- Z1: the menu and repeat come in part 2
+    notify('a range only works with run', vim.log.levels.WARN)
+    return
+  end
+  handler(vim.list_slice(fargs, 2), range)
 end
 
 return M

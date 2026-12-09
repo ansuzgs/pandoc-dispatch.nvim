@@ -20,11 +20,13 @@
 --       without E5560.
 --   J6  Timeout and cancellation are not special for job: they reach
 --       on_done like any other end (code 124 / signal 15, or signal 15).
+--   J7  (v0.2) opts.stdin (a string) is written to the process's stdin,
+--       which is then closed. Without it, nothing is written.
 
 local M = {}
 
 ---@param cmd string[]
----@param opts { cwd?: string, timeout?: integer, env?: table<string, string> }
+---@param opts { cwd?: string, timeout?: integer, env?: table<string, string>, stdin?: string }
 ---@param on_done fun(res: vim.SystemCompleted)
 ---@return vim.SystemObj|nil handle
 ---@return string|nil err
@@ -33,6 +35,7 @@ function M.run(cmd, opts, on_done)
     cwd = opts.cwd,
     timeout = opts.timeout,
     env = opts.env,
+    stdin = opts.stdin, -- J7: a string is written and stdin closed
     text = true, -- stderr as text, with \r\n normalised to \n
   }
 

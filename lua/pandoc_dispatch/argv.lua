@@ -31,9 +31,14 @@
 --   R15 req.provides (ids of toggles the profile already enables, e.g.
 --       { citeproc = true }): those toggles emit no flag even when on.
 --       Without provides, nothing changes.
+--   R16 (v0.2) req.range = { first, last } (a selection): pandoc reads
+--       stdin, so argv has neither '--' nor the input. cwd is still the
+--       document's directory (relative images and bibliographies).
+--   R17 (v0.2) With range, in file mode, the output is
+--       <base>.L<first>-<last>.<ext>. R9 still applies.
 --
 -- Canonical order:
---   pandoc [--defaults=…] --from=… --to=… [--standalone] [flags] [--pdf-engine=…] [--output=…] [--log=…] -- input
+--   pandoc [--defaults=…] --from=… --to=… [--standalone] [flags] [--pdf-engine=…] [--output=…] [--log=…] [-- input]
 --
 -- build modifies none of its arguments.
 
@@ -117,6 +122,9 @@ function M.build(req, targets, toggles)
     return nil, ('the path has no file name: %s'):format(req.path)
   end
   local out_name = strip_ext(name) .. '.' .. target.ext
+  if req.range then -- R17: next to the whole export, not over it
+    out_name = ('%s.L%d-%d.%s'):format(strip_ext(name), req.range[1], req.range[2], target.ext)
+  end
   local reader = req.readers[req.filetype]
 
   if req.mode == 'file' and out_name == name then
@@ -173,8 +181,10 @@ function M.build(req, targets, toggles)
   if req.log then
     table.insert(cmd, '--log=' .. req.log)
   end
-  table.insert(cmd, '--')
-  table.insert(cmd, name)
+  if not req.range then -- R16: with a range pandoc reads stdin
+    table.insert(cmd, '--')
+    table.insert(cmd, name)
+  end
 
   return { cmd = cmd, cwd = dir, output = output }
 end

@@ -27,6 +27,7 @@
 ---@field pdf_engine string           -- 'xelatex'
 ---@field readers table<string, string>  -- filetype -> pandoc reader
 ---@field log? string                -- path of the JSON log (--log=), 6.1
+---@field range? integer[]           -- { first, last }: a selection read from stdin, R16
 ---@field provides? table<string, boolean> -- toggles the defaults file already enables, 7.1
 
 ---@class pd.Command                  -- what build returns

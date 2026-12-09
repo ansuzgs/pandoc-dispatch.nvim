@@ -13,6 +13,7 @@
 --                       stdout/list_output_formats.txt, the real output)
 --   FAKE_PANDOC_COUNT   file to which it appends a line for each
 --                       --list-output-formats (to test the cache)
+--   FAKE_PANDOC_STDIN   file where it copies what it reads from stdin
 --
 -- If it exits with 0 and gets --output=X, it creates X (relative to its cwd).
 -- With --version as first argument it prints 'pandoc 0.0-falso' and exits 0
@@ -177,6 +178,15 @@ suite.test_14_list_of_formats = function(t)
   t.eq({ r.code, r.stdout }, { 0, t.fixture('stdout/list_output_formats.txt') })
   t.eq({ bad.code, bad.stdout }, { 3, '' })
   t.eq(#read_lines(count), 2, 'one line per call')
+end
+
+
+suite.test_15_copies_stdin = function(t)
+  local dir = tmpdir()
+  local r = vim.system({ fake(t), '--to=html' },
+    { text = true, env = { FAKE_PANDOC_STDIN = dir .. '/in.txt' }, stdin = 'uno\ndos\n' }):wait(5000)
+  t.eq(r.code, 0)
+  t.eq(read_lines(dir .. '/in.txt'), { 'uno', 'dos' })
 end
 
 return suite

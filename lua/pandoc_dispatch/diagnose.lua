@@ -62,8 +62,11 @@
 --       Order of the items: E, I actions, '' context.
 --   D14 With any code: 'HasCallStack backtrace:' and everything after it
 --       is Haskell noise and is dropped. "X: withBinaryFile: does
---       not exist" with X ending in .yaml/.yml → summary 'defaults file no
---       encontrado: X'.
+--       not exist" with X ending in .yaml/.yml → summary 'defaults file not
+--       found: X'.
+--   D15 (v0.2) Like D10 when pandoc read stdin (a selection): the E item
+--       with 'at (line N, column M)', without a file, gets source = '',
+--       lnum = N, col = M. init maps '' to the document (Z3).
 --
 -- parse modifies none of its arguments.
 
@@ -207,6 +210,11 @@ local function errors(ls, code, summary)
   local items = { { type = 'E', text = text } }
   -- D10: 'Error parsing YAML metadata at "doc.md" (line 1, column 1):'
   local source, lnum, col = text:match('at "(.-)" %(line (%d+), column (%d+)%)')
+  if not source then
+    -- D15: the same from stdin (a selection), without a file name.
+    lnum, col = text:match('at %(line (%d+), column (%d+)%)')
+    source = lnum and '' or nil
+  end
   if source then
     items[1].source, items[1].lnum, items[1].col = source, tonumber(lnum), tonumber(col)
   end

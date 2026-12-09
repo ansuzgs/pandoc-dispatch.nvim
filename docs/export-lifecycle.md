@@ -34,6 +34,7 @@ mentioned (I…, B…, S…, G…) are in the header of `tests/unit/test_init.lu
      buffer mode → show_output
      error → :copen, cursor back
      ok and open → vim.ui.open(output)
+     User PandocDispatchDone                 (every ending, last)
 ```
 
 ## 1. Entry points
@@ -243,6 +244,18 @@ calls `finish`.
    cursor stays where it was (I21).
 9. **Success with `open`** → `vim.ui.open(output)`. Its error is
    *returned*, not shown, so `finish` turns it into a WARN (I24).
+10. **`User PandocDispatchDone`** (N1–N6), on every path out of `finish`,
+    cancellation included, and always as the last step. `data` carries
+    `buf`, `input`, `target`, `mode`, `ok`, `cancelled` and `summary`, plus
+    `output` (file mode) or `output_buf` (buffer mode) only on success. A
+    file left by an earlier export may still be on disk after a failure,
+    so `output` is not reported then.
+
+    Two consequences of firing last. A handler sees the quickfix list and
+    the output buffer in their final state. And `running[buf]` is already
+    free, so a handler can start another export of the same buffer
+    (chaining HTML → PDF). There is no `pcall`: Neovim reports a failing
+    handler itself, and nothing of the export is left to do.
 
 ## Cancelling
 

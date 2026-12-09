@@ -266,6 +266,7 @@ end
 ---@param input string path of the document
 ---@param stdout string
 ---@param targets pd.Target[] the configured ones (user targets included)
+---@return integer out the output buffer
 local function show_output(target_id, input, stdout, targets)
   local name = ('pandoc://%s/%s'):format(target_id, input)
   local out = vim.fn.bufnr(name) -- -1 if it does not exist
@@ -292,6 +293,7 @@ local function show_output(target_id, input, stdout, targets)
     -- false: do not enter the window; win = -1: split the whole screen.
     vim.api.nvim_open_win(out, false, { split = 'right', win = -1 })
   end
+  return out
 end
 
 -- 6.1 (G2): reads pandoc's JSON log and deletes it. nil if it does not exist
@@ -321,11 +323,25 @@ end
 ---@param log_path string the --log= of this export
 local function finish(buf, target_id, c, res, input, open, cfg, log_path)
   local d = require('pandoc_dispatch.diagnose').parse(res, take_log(log_path))
+
+  -- N1–N4: User PandocDispatchDone, on every ending, as the LAST step (N2),
+  -- so a handler sees the quickfix list and the output buffer already done.
+  -- output and output_buf are filled below, only on success.
+  local data = {
+    buf = buf, input = input, target = target_id, mode = c.output and 'file' or 'buffer',
+    ok = d.ok, cancelled = d.cancelled, summary = d.summary,
+  }
+  local function done()
+    -- N6: no pcall. Neovim catches and reports a failing handler itself,
+    -- and nothing of the export is left to do at this point.
+    vim.api.nvim_exec_autocmds('User', { pattern = 'PandocDispatchDone', data = data })
+  end
+
   -- Cancelled is 'failed' too: 'cancel' is a REQUEST to cancel, not an end.
   progress(buf, target_id, d.ok and 'success' or 'failed', d.summary)
 
   if d.cancelled then
-    return -- the user asked for it: no quickfix, nothing to open
+    return done() -- the user asked for it: no quickfix, nothing to open
   end
 
   -- E and W point at the document; context, without a file, shows as a
@@ -345,15 +361,16 @@ local function finish(buf, target_id, c, res, input, open, cfg, log_path)
   set_qf(target_id, items)
 
   if d.ok and c.output == nil then -- buffer mode (B2)
-    show_output(target_id, input, res.stdout or '', cfg.targets)
+    data.output_buf = show_output(target_id, input, res.stdout or '', cfg.targets)
   end
 
   if not d.ok then
     vim.cmd('copen')
     vim.cmd('wincmd p') -- copen moves the cursor; put it back where it was
-    return
+    return done()
   end
 
+  data.output = c.output -- N4: a file only on success (an old one may be there)
   if c.output and open then
     -- vim.ui.open does not show its errors: it returns them.
     local _, err = vim.ui.open(c.output)
@@ -361,6 +378,7 @@ local function finish(buf, target_id, c, res, input, open, cfg, log_path)
       notify(('could not open %s: %s'):format(c.output, err), vim.log.levels.WARN)
     end
   end
+  done()
 end
 
 -- 5c: exports the current buffer to target_id in the background.

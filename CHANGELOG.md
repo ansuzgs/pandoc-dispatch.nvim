@@ -9,6 +9,12 @@ ways; such changes are listed under **Changed** and explained.
 
 ## [Unreleased]
 
+### Added
+
+- `User PandocDispatchDone` autocommand at the end of every export that
+  started, with the target, the output file or buffer, success,
+  cancellation and the summary in `ev.data` (`:help pandoc-dispatch-events`).
+
 ### Changed
 
 - The interface is now in English: menu, notifications, progress

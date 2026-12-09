@@ -16,8 +16,9 @@ Requirements: Neovim 0.12 or later and pandoc 3.0 or later. A PDF engine
 5. Toggles .................................. |pandoc-dispatch-toggles|
 6. Defaults files ........................... |pandoc-dispatch-defaults|
 7. Errors and the quickfix list ............. |pandoc-dispatch-quickfix|
-8. Health check ............................. |pandoc-dispatch-health|
-9. Known limitations ........................ |pandoc-dispatch-limitations|
+8. Events ................................... |pandoc-dispatch-events|
+9. Health check ............................. |pandoc-dispatch-health|
+10. Known limitations ....................... |pandoc-dispatch-limitations|
 
 ==============================================================================
 1. Usage                                               *pandoc-dispatch-usage*
@@ -265,7 +266,60 @@ LaTeX noise (prompts such as "Enter file name:", the "Emergency stop" banner)
 and the internal backtraces of pandoc are removed.
 
 ==============================================================================
-8. Health check                                       *pandoc-dispatch-health*
+8. Events                                             *pandoc-dispatch-events*
+                                                          *PandocDispatchDone*
+When an export ends, however it ends, the plugin fires the |User|
+autocommand `PandocDispatchDone`. It fires last, when the quickfix list,
+the output buffer and the viewer are already done, and only for exports
+that started: an export refused before pandoc runs fires nothing.
+
+The details are in `ev.data` (see |nvim_create_autocmd()|):
+
+    buf         The buffer of the document.
+    input       Absolute path of the document.
+    target      Id of the target: `html`, or `x:revealjs` for the `x` key.
+    mode        `file` or `buffer` (the `o` mode counts as `file`).
+    output      Absolute path of the result. Only for a successful export
+                to a file; otherwise nil.
+    output_buf  The `pandoc://` buffer. Only for a successful export to a
+                buffer; otherwise nil.
+    ok          Whether pandoc succeeded.
+    cancelled   Whether the export was cancelled (|:PandocDispatch| cancel).
+    summary     The text of the progress message: `ok`, `2 warnings`,
+                `LaTeX error`…
+
+Copy every PDF to another folder: >lua
+    vim.api.nvim_create_autocmd('User', {
+      pattern = 'PandocDispatchDone',
+      callback = function(ev)
+        local d = ev.data
+        if d.ok and d.target == 'pdf' then
+          vim.system({ 'cp', d.output, vim.fn.expand('~/Documents/pdf/') })
+        end
+      end,
+    })
+<
+Export to PDF after every successful HTML export. When the event fires,
+the buffer is free again, so a handler can start another export of it;
+run it in the context of `ev.data.buf`, since the current buffer may be
+another one by then: >lua
+    vim.api.nvim_create_autocmd('User', {
+      pattern = 'PandocDispatchDone',
+      callback = function(ev)
+        if ev.data.ok and ev.data.target == 'html' then
+          vim.api.nvim_buf_call(ev.data.buf, function()
+            vim.cmd('PandocDispatch run pdf')
+          end)
+        end
+      end,
+    })
+<
+An error in a handler is reported by Neovim and does not affect the
+export, which is already over. As with any autocommand, the handlers
+after the failing one do not run.
+
+==============================================================================
+9. Health check                                       *pandoc-dispatch-health*
 
 |:checkhealth| `pandoc_dispatch` reports:
 
@@ -277,7 +331,7 @@ and the internal backtraces of pandoc are removed.
   keys used twice or reserved by the menu.
 
 ==============================================================================
-9. Known limitations                             *pandoc-dispatch-limitations*
+10. Known limitations                            *pandoc-dispatch-limitations*
 
 - A YAML metadata error points to the first line of the YAML block, not to
   the faulty line: that is all pandoc reports.

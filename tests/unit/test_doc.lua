@@ -4,9 +4,9 @@
 --
 --   V1  :helptags accepts it without errors (nor duplicated tags).
 --   V2  Required tags: pandoc-dispatch, :PandocDispatch, g:pandoc_dispatch,
---       <Plug>(…) of every mapping in plugin/, and the sections
---       pandoc-dispatch-{menu,config,targets,toggles,defaults,quickfix,health,
---       limitations}.
+--       PandocDispatchDone, <Plug>(…) of every mapping in plugin/, and the
+--       sections pandoc-dispatch-{menu,config,targets,toggles,defaults,
+--       quickfix,events,health,limitations}.
 --   V3  Every key of config.defaults has its tag pandoc-dispatch-<key>.
 --   V4  Every field of config.fields() appears, at the start of an indented
 --       line, in the section of its schema (from the tag
@@ -71,14 +71,14 @@ end
 -- V2 ---------------------------------------------------------------------------
 suite.test_02_required_tags = function(t)
   local tags = own_tags(doc(t))
-  local wanted = { 'pandoc-dispatch', ':PandocDispatch', 'g:pandoc_dispatch' }
-  for _, s in ipairs({ 'menu', 'config', 'targets', 'toggles', 'defaults', 'quickfix', 'health', 'limitations' }) do
+  local wanted = { 'pandoc-dispatch', ':PandocDispatch', 'g:pandoc_dispatch', 'PandocDispatchDone' }
+  for _, s in ipairs({ 'menu', 'config', 'targets', 'toggles', 'defaults', 'quickfix', 'events', 'health', 'limitations' }) do
     wanted[#wanted + 1] = 'pandoc-dispatch-' .. s
   end
   for plug in (read(t, 'plugin/pandoc_dispatch.lua') or ''):gmatch("'(<Plug>%b())'") do
     wanted[#wanted + 1] = plug
   end
-  t.ok(#wanted > 11, 'no <Plug> found in plugin/')
+  t.ok(#wanted > 13, 'no <Plug> found in plugin/')
   local missing = vim.tbl_filter(function(tag) return not tags[tag] end, wanted)
   t.eq(missing, {}, 'missing tags')
 end

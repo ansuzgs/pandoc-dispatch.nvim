@@ -177,6 +177,28 @@
 --       formats, { prompt = 'Output format' }, …). Cancelling (nil) does
 --       nothing; choosing f → M.run('x:' .. f, { target = formats.target_for(f),
 --       toggles = those of the action }) (no mode: the configured open decides).
+--
+-- v0.2: the end event.
+--
+--   N1  Every export that STARTED fires the autocommand User
+--       PandocDispatchDone exactly once, however it ends: success, error,
+--       timeout or cancellation.
+--   N2  It fires at the very end of finish: the quickfix list, the output
+--       buffer and vim.ui.open are already done.
+--   N3  An export that does not start (invalid configuration, already
+--       running, pandoc not found…) fires nothing.
+--   N4  ev.data = { buf, input, target, mode = 'file'|'buffer', output?,
+--       output_buf?, ok, cancelled, summary }. output (absolute path) only
+--       in file mode and ok; output_buf (the pandoc:// buffer) only in
+--       buffer mode and ok. summary is diagnose's, as in the progress.
+--   N5  running[buf] is already free: a handler may start another export
+--       of the same buffer.
+--   N6  A handler that throws does not break the export: everything the
+--       export does happens before the event (N2), and Neovim itself
+--       reports the error ('Error in User Autocommands for
+--       "PandocDispatchDone"', with the traceback). The plugin adds no
+--       message of its own. (Neovim also skips the handlers after the one
+--       that failed; the plugin cannot change that.)
 
 local pd = require('pandoc_dispatch')
 
@@ -2321,6 +2343,224 @@ suite.test_73_06_without_target_an_x_id_is_unknown = function(t)
   end)
   cleanup(buf, dir)
   t.ok(find_note(notes, vim.log.levels.ERROR, 'x:rst'), show(notes))
+end
+
+
+-- v0.2: the end event --------------------------------------------------------------
+
+-- Runs body() with a recorder of PandocDispatchDone; returns the events'
+-- data (copies). The autocommand is always deleted.
+local function done_events(body)
+  local events = {}
+  local id = vim.api.nvim_create_autocmd('User', {
+    pattern = 'PandocDispatchDone',
+    callback = function(ev) events[#events + 1] = vim.deepcopy(ev.data) end,
+  })
+  local ok, e = pcall(body)
+  vim.api.nvim_del_autocmd(id)
+  if not ok then
+    error(e, 0)
+  end
+  return events
+end
+
+-- N1, N4 -----------------------------------------------------------------------------
+suite.test_n_01_success_to_file = function(t)
+  local buf, path, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local events
+  with_fake(t, {}, function()
+    events = done_events(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('html', { mode = 'file' })
+      t.ok(wait_free(buf), 'the export did not finish')
+    end)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(events, { {
+    buf = buf, input = path, target = 'html', mode = 'file', output = dir .. '/notas.html',
+    ok = true, cancelled = false, summary = 'ok',
+  } })
+end
+
+suite.test_n_02_success_to_buffer = function(t)
+  local buf, path, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local events, out
+  with_fake(t, { FAKE_PANDOC_STDOUT = 'stdout/html_basico.html' }, function()
+    events = done_events(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('html', { mode = 'buffer' })
+      t.ok(wait_free(buf), 'the export did not finish')
+    end)
+    out = vim.fn.bufnr('pandoc://html/' .. path)
+  end)
+  if out ~= -1 then
+    vim.cmd('only')
+    vim.api.nvim_buf_delete(out, { force = true })
+  end
+  cleanup(buf, dir)
+
+  t.ok(out ~= -1, 'precondition: the output buffer exists')
+  t.eq(events, { {
+    buf = buf, input = path, target = 'html', mode = 'buffer', output_buf = out,
+    ok = true, cancelled = false, summary = 'ok',
+  } })
+end
+
+suite.test_n_03_error = function(t)
+  local buf, path, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local events
+  with_fake(t, { FAKE_PANDOC_STDERR = 'stderr/pdf_latex_43.txt', FAKE_PANDOC_CODE = '43' }, function()
+    events = done_events(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('html', { mode = 'file' })
+      t.ok(wait_free(buf), 'the export did not finish')
+    end)
+  end)
+  reset_qf()
+  cleanup(buf, dir)
+
+  t.eq(events, { {
+    buf = buf, input = path, target = 'html', mode = 'file',
+    ok = false, cancelled = false, summary = 'missing footnote.sty',
+  } }, 'no output on error: the file may be old or missing')
+end
+
+suite.test_n_04_cancelled = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local events
+  with_fake(t, { FAKE_PANDOC_SLEEP = '5' }, function()
+    events = done_events(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('html', { mode = 'file' })
+      pd.cancel()
+      t.ok(wait_free(buf), 'it did not finish on cancel')
+    end)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(#events, 1, 'one event: ' .. vim.inspect(events))
+  t.eq({ events[1].ok, events[1].cancelled, events[1].summary }, { false, true, 'cancelled' })
+end
+
+-- N3 ---------------------------------------------------------------------------------
+suite.test_n_05_no_event_if_it_does_not_start = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local events
+  with_fake(t, {}, function()
+    set_cfg('cmd', '/no/existe/pandoc') -- with_fake restores it
+    events = done_events(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('html')
+      vim.wait(200)
+    end)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(events, {}, 'pandoc not found: no event')
+end
+
+suite.test_n_06_a_rejected_export_fires_nothing = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local events
+  with_fake(t, { FAKE_PANDOC_SLEEP = '5' }, function()
+    events = done_events(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('html')
+      pd.run('html') -- rejected: already running
+      pd.cancel()
+      t.ok(wait_free(buf), 'it did not finish on cancel')
+      vim.wait(200)
+    end)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(#events, 1, 'only the export that started: ' .. vim.inspect(events))
+end
+
+-- N2, N5 -----------------------------------------------------------------------------
+suite.test_n_07_the_handler_sees_the_final_state = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local seen, opened = nil, {}
+  local saved_open = vim.ui.open
+  ---@diagnostic disable-next-line: duplicate-set-field (replacing it is the point)
+  vim.ui.open = function(p) opened[#opened + 1] = p; return nil, nil end
+  local id = vim.api.nvim_create_autocmd('User', {
+    pattern = 'PandocDispatchDone',
+    callback = function()
+      seen = {
+        qf_title = vim.fn.getqflist({ title = 0 }).title,
+        running = pd._running[buf],
+        opened = #opened,
+      }
+    end,
+  })
+  local ok, e = pcall(with_fake, t, { FAKE_PANDOC_STDERR = 'stderr/html_aviso_0.txt' }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'open' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    vim.wait(100)
+  end)
+  vim.api.nvim_del_autocmd(id)
+  vim.ui.open = saved_open
+  reset_qf()
+  cleanup(buf, dir)
+  if not ok then
+    error(e, 0)
+  end
+
+  t.eq(seen, { qf_title = 'pandoc: html', running = nil, opened = 1 },
+    'the quickfix list and vim.ui.open are done, and running is free')
+end
+
+-- N6 ---------------------------------------------------------------------------------
+suite.test_n_08_a_failing_handler_does_not_break_the_export = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local notes, fired = nil, 0
+  local id = vim.api.nvim_create_autocmd('User', {
+    pattern = 'PandocDispatchDone',
+    callback = function()
+      fired = fired + 1
+      error('boom')
+    end,
+  })
+  local ok, e = pcall(with_fake, t, {}, function(n)
+    notes = n
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    vim.wait(100)
+  end)
+  vim.api.nvim_del_autocmd(id)
+  local exists = vim.uv.fs_stat(dir .. '/notas.html') ~= nil
+  cleanup(buf, dir)
+  if not ok then
+    error(e, 0)
+  end
+
+  t.eq(fired, 1, 'the handler ran once')
+  t.ok(exists, 'the export finished: the output is there')
+  t.eq(pd._running[buf], nil, 'and running is free')
+  t.eq(find_note(notes, vim.log.levels.ERROR, 'PandocDispatchDone'), nil,
+    'Neovim reports the error; the plugin adds nothing: ' .. show(notes))
+end
+
+-- N4 (the 'x' key) -------------------------------------------------------------------
+suite.test_n_09_synthesised_target = function(t)
+  local buf, _, dir = file_buffer('notas.md', { '# Hola' }, 'markdown')
+  local target = require('pandoc_dispatch.formats').target_for('rst')
+  local events
+  with_fake(t, {}, function()
+    events = done_events(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('x:rst', { target = target, mode = 'file' })
+      t.ok(wait_free(buf), 'the export did not finish')
+    end)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(#events, 1)
+  t.eq({ events[1].target, events[1].output }, { 'x:rst', dir .. '/notas.' .. target.ext })
 end
 
 return suite

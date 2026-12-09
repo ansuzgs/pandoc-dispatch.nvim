@@ -18,7 +18,8 @@ format, pick where the result goes.
   sioyek…) instead of a new window on every export.
 - A `PandocDispatchDone` event when an export ends, to hook your own
   steps: copy the PDF somewhere, chain another export.
-- No dependencies: Neovim ≥ 0.12 and pandoc ≥ 3.0.
+- No dependencies: Neovim ≥ 0.12 and pandoc ≥ 3.0. CI tests Neovim 0.12.0
+  to nightly and pandoc 3.0 to 3.14.
 
 ## The menu
 

@@ -102,7 +102,8 @@ numbered list of rules. Each module has its own letter:
 | V1–V4 | `defaults.lua` | defaults files |
 | W1–W3 | `formats.lua` | output formats |
 | I, B, S, K, G, X, F, W, O, N, P, Q, Z | `tests/unit/test_init.lua` | the shell, by development step (N: end event, P: viewer, Q: diagnostics, Z: ranges) |
-| H1–H6 | `tests/unit/test_health.lua` | `:checkhealth` |
+| H1–H7 | `tests/unit/test_health.lua` | `:checkhealth` |
+| A1–A7 | `tests/integration/` | what the plugin assumes about the real pandoc |
 | V1–V9 | `tests/unit/test_doc.lua` | the documentation stays in sync |
 | E1–E3 | `tests/unit/test_language.lua` | no Spanish left in string literals |
 

@@ -306,4 +306,19 @@ suite.test_30_yaml_error_from_stdin = function(t)
   })
 end
 
+-- D14 (v0.2): pandoc 3.14 drops the 'pandoc: ' prefix and the extension ------------
+suite.test_31_defaults_not_found_pandoc_3_14 = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local d = diagnose.parse({ code = 1, signal = 0, stderr = t.fixture('stderr/defaults_314_1.txt') })
+  t.eq(d.summary, 'defaults file not found: informe')
+  t.eq(d.items, { E('informe: withBinaryFile: does not exist (No such file or directory)') })
+end
+
+suite.test_32_a_missing_file_with_extension_is_not_a_profile = function(t)
+  local diagnose = t.load_pure('pandoc_dispatch.diagnose')
+  local d = diagnose.parse({ code = 1, signal = 0,
+    stderr = 'doc.md: withBinaryFile: does not exist (No such file or directory)\n' })
+  t.eq(d.summary, 'pandoc exited with code 1')
+end
+
 return suite

@@ -1,4 +1,4 @@
--- health.lua — :checkhealth pandoc_dispatch. Contract (H1–H6) in
+-- health.lua — :checkhealth pandoc_dispatch. Contract (H1–H7) in
 -- tests/unit/test_health.lua. The configuration logic lives in config.lint:
 -- this module only prints.
 
@@ -36,6 +36,12 @@ local function check_pandoc(cfg)
   local res = vim.system({ cfg.cmd, '--version' }, { text = true }):wait(5000)
   local version = vim.split(res.stdout or '', '\n')[1] or ''
   vim.health.ok(('%s (%s)'):format(vim.fn.exepath(cfg.cmd), version))
+  -- H7: the minimum the CI tests with.
+  local major, minor = version:match('^pandoc (%d+)%.(%d+)')
+  if major and (tonumber(major) < 3) then
+    vim.health.warn(('pandoc %s.%s is older than 3.0, the minimum this plugin is tested with'):format(major, minor),
+      { 'Install a newer pandoc: https://pandoc.org/installing.html' })
+  end
   check_writers(cfg)
 end
 

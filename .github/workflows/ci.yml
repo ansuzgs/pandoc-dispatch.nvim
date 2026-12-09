@@ -9,17 +9,82 @@ permissions:
   contents: read
 
 env:
-  NVIM_VERSION: v0.12.2
+  # The Neovim of the jobs that do not vary it.
+  NVIM_VERSION: v0.12.7
   LUALS_VERSION: 3.18.1
 
 jobs:
-  test:
+  # The unit suite uses the fake pandoc (tests/bin/pandoc): it varies Neovim.
+  unit:
+    name: unit (Neovim ${{ matrix.nvim }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        nvim: [v0.12.0, v0.12.7, nightly]
+    # nightly warns about what is coming; it does not turn the CI red.
+    continue-on-error: ${{ matrix.nvim == 'nightly' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Neovim
+        run: |
+          curl -fsSL -o nvim.tar.gz \
+            "https://github.com/neovim/neovim/releases/download/${{ matrix.nvim }}/nvim-linux-x86_64.tar.gz"
+          mkdir -p "$HOME/nvim" && tar -xzf nvim.tar.gz -C "$HOME/nvim" --strip-components=1
+          echo "$HOME/nvim/bin" >> "$GITHUB_PATH"
+
+      - name: Version
+        run: nvim --version | head -1
+
+      - name: Tests
+        run: make test
+
+      - name: Show Neovim messages from the tests
+        if: failure()
+        run: cat .dev/test-stderr.log || true
+
+  # The integration suite runs the real pandoc: it varies pandoc, from the
+  # oldest version the plugin supports to the newest one tested.
+  integration:
+    name: integration (pandoc ${{ matrix.pandoc }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        pandoc: ['3.0', '3.7.0.2', '3.14']
     steps:
       - uses: actions/checkout@v4
 
       - name: Install pandoc
-        run: sudo apt-get update && sudo apt-get install -y pandoc
+        run: |
+          curl -fsSL -o pandoc.deb \
+            "https://github.com/jgm/pandoc/releases/download/${{ matrix.pandoc }}/pandoc-${{ matrix.pandoc }}-1-amd64.deb"
+          sudo dpkg -i pandoc.deb
+
+      - name: Install Neovim
+        run: |
+          curl -fsSL -o nvim.tar.gz \
+            "https://github.com/neovim/neovim/releases/download/${NVIM_VERSION}/nvim-linux-x86_64.tar.gz"
+          mkdir -p "$HOME/nvim" && tar -xzf nvim.tar.gz -C "$HOME/nvim" --strip-components=1
+          echo "$HOME/nvim/bin" >> "$GITHUB_PATH"
+
+      - name: Versions
+        run: |
+          nvim --version | head -1
+          pandoc --version | head -1
+
+      - name: Integration tests
+        run: make integration
+
+      - name: Show Neovim messages from the tests
+        if: failure()
+        run: cat .dev/test-stderr.log || true
+
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Install Neovim
         run: |
@@ -34,18 +99,6 @@ jobs:
             "https://github.com/LuaLS/lua-language-server/releases/download/${LUALS_VERSION}/lua-language-server-${LUALS_VERSION}-linux-x64.tar.gz"
           mkdir -p "$HOME/luals" && tar -xzf luals.tar.gz -C "$HOME/luals"
           echo "$HOME/luals/bin" >> "$GITHUB_PATH"
-
-      - name: Versions
-        run: |
-          nvim --version | head -1
-          pandoc --version | head -1
-
-      - name: Tests
-        run: make test
-
-      - name: Show Neovim messages from the tests
-        if: failure()
-        run: cat .dev/test-stderr.log || true
 
       - name: Static analysis
         run: |

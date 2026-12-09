@@ -16,7 +16,8 @@
 --   FAKE_PANDOC_STDIN   file where it copies what it reads from stdin
 --
 -- If it exits with 0 and gets --output=X, it creates X (relative to its cwd).
--- With --version as first argument it prints 'pandoc 0.0-falso' and exits 0
+-- With --version as first argument it prints 'pandoc 3.7-fake' (or
+-- 'pandoc $FAKE_PANDOC_VERSION') and exits 0
 -- (:checkhealth uses it).
 -- With --list-output-formats: counts, prints the formats fixture and exits
 -- with 0; with a non-zero FAKE_PANDOC_CODE, exits with it and no stdout.
@@ -153,7 +154,7 @@ end
 -- :checkhealth (5.3) asks for the version.
 suite.test_12_version = function(t)
   local r = run(t, { '--version' }, { FAKE_PANDOC_CODE = '43', FAKE_PANDOC_STDERR = 'stderr/pdf_latex_43.txt' })
-  t.eq({ r.code, r.stdout, r.stderr }, { 0, 'pandoc 0.0-falso\n', '' },
+  t.eq({ r.code, r.stdout, r.stderr }, { 0, 'pandoc 3.7-fake\n', '' },
     '--version wins over any variable: exits 0 and only prints the version')
 end
 

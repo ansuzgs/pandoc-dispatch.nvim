@@ -9,6 +9,18 @@ ways; such changes are listed under **Changed** and explained.
 
 ## [Unreleased]
 
+### Added
+
+- `:checkhealth` warns when pandoc is older than 3.0.
+- An integration suite against the real pandoc (`make integration`), and a
+  CI matrix: Neovim 0.12.0, 0.12.7 and nightly; pandoc 3.0, 3.7 and 3.14.
+
+### Fixed
+
+- With pandoc 3.14, a missing defaults file was reported as "pandoc exited
+  with code 1" instead of "defaults file not found": pandoc changed the
+  message.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added

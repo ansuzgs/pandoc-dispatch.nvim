@@ -2,6 +2,7 @@
 #
 #   make dev     opens an isolated Neovim with the plugin and the sample document
 #   make test    runs the tests; make test T=argv filters by file name
+#   make integration  the same against the real pandoc (PANDOC=/path/pandoc)
 #   make check   static analysis with lua-language-server
 #   make clean   deletes the development state and the sample outputs
 
@@ -17,7 +18,9 @@ VIMRUNTIME := $(shell $(NVIM) --clean --headless -c 'lua io.write(vim.env.VIMRUN
 # there for its defaults and templates (~/.local/share/pandoc) and we want yours.
 DEV_ENV = XDG_STATE_HOME=$(CURDIR)/.dev/state XDG_CACHE_HOME=$(CURDIR)/.dev/cache
 
-.PHONY: dev test check clean
+PANDOC ?= pandoc
+
+.PHONY: dev test integration check clean
 
 dev:
 	@mkdir -p .dev/state .dev/cache
@@ -33,6 +36,18 @@ test:
 	fi; \
 	mkdir -p .dev; \
 	$(DEV_ENV) $(NVIM) --clean --headless -l tests/run.lua $(T) 2> $(TEST_LOG); \
+	status=$$?; \
+	if [ -s $(TEST_LOG) ]; then \
+		echo "(Neovim messages in $(TEST_LOG))"; \
+	fi; \
+	exit $$status
+
+# Real pandoc: the suites in tests/integration check what the plugin assumes
+# about pandoc's output. PD_PANDOC tells them which binary to run.
+integration:
+	@mkdir -p .dev; \
+	$(DEV_ENV) PD_TEST_DIR=integration PD_PANDOC=$(PANDOC) \
+		$(NVIM) --clean --headless -l tests/run.lua $(T) 2> $(TEST_LOG); \
 	status=$$?; \
 	if [ -s $(TEST_LOG) ]; then \
 		echo "(Neovim messages in $(TEST_LOG))"; \

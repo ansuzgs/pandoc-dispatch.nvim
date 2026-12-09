@@ -63,7 +63,10 @@
 --   D14 With any code: 'HasCallStack backtrace:' and everything after it
 --       is Haskell noise and is dropped. "X: withBinaryFile: does
 --       not exist" with X ending in .yaml/.yml → summary 'defaults file not
---       found: X'.
+--       found: X'. (v0.2) Also without the 'pandoc: ' prefix and with X
+--       without extension, as pandoc 3.14 writes it ('informe:
+--       withBinaryFile…'): the plugin's input always exists (it was just
+--       saved), so a missing file with no extension is the defaults file.
 --   D15 (v0.2) Like D10 when pandoc read stdin (a selection): the E item
 --       with 'at (line N, column M)', without a file, gets source = '',
 --       lnum = N, col = M. init maps '' to the document (Z3).
@@ -292,7 +295,9 @@ function M.parse(res, log)
     -- D6
     summary = SUMMARY[res.code] or ('pandoc exited with code %d'):format(res.code)
     -- D14: 'pandoc: X.yaml: withBinaryFile: does not exist (…)'
-    local missing = (ls[1] or ''):match('^pandoc: (.-%.ya?ml): withBinaryFile: does not exist')
+    -- 3.0–3.7: 'pandoc: X.yaml: …'; 3.14: 'X: …', with the name as given.
+    local name = (ls[1] or ''):gsub('^pandoc: ', ''):match('^(.-): withBinaryFile: does not exist')
+    local missing = name and (name:match('%.ya?ml$') or not name:match('%.[^/]*$')) and name or nil
     if missing then
       summary = 'defaults file not found: ' .. missing
     end

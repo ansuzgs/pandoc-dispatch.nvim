@@ -14,6 +14,10 @@
 --       advice 'pandoc --list-output-formats'; if there are none, an ok
 --       "<N> targets, all with a known writer"; if the list fails, a warn
 --       that starts with 'could not get the list of formats'.
+--   H7  (v0.2) In the 'pandoc' section, after H1: if the first line of
+--       --version is 'pandoc X.Y…' with X.Y < 3.0 → warn "pandoc X.Y is
+--       older than 3.0, the minimum this plugin is tested with". A version
+--       that cannot be read → nothing.
 --   H6  (v0.2) Section 'Viewers', only if some target has viewer: per
 --       target with viewer, sorted by id, viewer[1] executable → ok
 --       'target <id>: <exepath>'; otherwise → warn
@@ -84,7 +88,7 @@ suite.test_01_configured_cmd = function(t)
   local out = check({ cmd = fake(t) })
   local e = find(out, 'pandoc', 'ok', fake(t))
   t.ok(e, 'expected an ok with the path of the configured cmd: ' .. vim.inspect(out))
-  t.ok(e and e.msg:find('0.0-falso', 1, true), 'and with its version: ' .. vim.inspect(e))
+  t.ok(e and e.msg:find('3.7-fake', 1, true), 'and with its version: ' .. vim.inspect(e))
 end
 
 suite.test_02_missing_cmd = function(t)
@@ -172,7 +176,7 @@ suite.test_h5_03_list_that_fails = function(t)
   if not ok then
     error(out, 0)
   end
-  t.ok(find(out, 'pandoc', 'ok', '0.0-falso'), 'H1 sigue igual')
+  t.ok(find(out, 'pandoc', 'ok', '3.7-fake'), 'H1 unchanged')
   t.ok(find(out, 'pandoc', 'warn', 'could not get the list of formats'), vim.inspect(in_section(out, 'pandoc')))
 end
 
@@ -198,6 +202,31 @@ suite.test_h6_02_viewers = function(t)
     { section = 'Viewers', level = 'warn', msg = "target docx: viewer '/no/existe/visor' not found" },
     { section = 'Viewers', level = 'ok', msg = 'target pdf: ' .. vim.fn.exepath('sh') },
   })
+end
+
+-- H7 (v0.2) --------------------------------------------------------------------------
+local function check_version(t, version)
+  local saved = vim.env.FAKE_PANDOC_VERSION
+  vim.env.FAKE_PANDOC_VERSION = version
+  local ok, out = pcall(check, { cmd = fake(t) })
+  vim.env.FAKE_PANDOC_VERSION = saved
+  if not ok then
+    error(out, 0)
+  end
+  return out
+end
+
+suite.test_h7_01_old_pandoc = function(t)
+  local out = check_version(t, '2.19.2')
+  t.ok(find(out, 'pandoc', 'warn', 'pandoc 2.19 is older than 3.0, the minimum this plugin is tested with'),
+    vim.inspect(in_section(out, 'pandoc')))
+end
+
+suite.test_h7_02_new_enough_or_unreadable = function(t)
+  for _, v in ipairs({ '3.0', '3.14', '10.1', 'raro' }) do
+    local out = check_version(t, v)
+    t.eq(find(out, 'pandoc', 'warn', 'older than'), nil, v)
+  end
 end
 
 return suite

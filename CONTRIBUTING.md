@@ -9,8 +9,9 @@ LaTeX errors, and documentation improvements are all welcome.
    describe the use case. The plugin is meant to stay small.
 2. Clone, then check that everything passes:
    ```sh
-   make test      # Neovim ≥ 0.12
-   make check     # lua-language-server
+   make test         # Neovim ≥ 0.12
+   make integration  # needs pandoc ≥ 3.0
+   make check        # lua-language-server
    make dev       # try it in an isolated Neovim
    ```
 3. For a behaviour change, update **the rule** in the module's header, **the

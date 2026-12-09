@@ -390,7 +390,8 @@ after the failing one do not run.
 
 |:checkhealth| `pandoc_dispatch` reports:
 
-- the pandoc of `cmd` and its version;
+- the pandoc of `cmd` and its version, with a warning if it is older than
+  3.0;
 - the targets whose writer that pandoc does not have
   (`pandoc --list-output-formats`);
 - the PDF engine, when some target writes PDF;
@@ -402,7 +403,8 @@ after the failing one do not run.
 10. Known limitations                            *pandoc-dispatch-limitations*
 
 - A YAML metadata error points to the first line of the YAML block, not to
-  the faulty line: that is all pandoc reports.
+  the faulty line: that is all pandoc reports. pandoc 3.0 does not even
+  say which file (3.7 does), and then the error has no position.
 - The `l.NN` line numbers of LaTeX errors refer to the intermediate .tex
   file, not to the document. Export to LaTeX (key `l`) to read that line.
 - Detecting citeproc in a defaults file is a line-by-line reading, not a

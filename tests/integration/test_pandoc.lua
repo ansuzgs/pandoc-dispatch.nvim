@@ -1,0 +1,154 @@
+-- tests/integration/test_pandoc.lua — what the plugin assumes about the
+-- REAL pandoc. Run with: make integration [PANDOC=/path/to/pandoc]
+--
+-- The unit suite uses a fake pandoc fed with output captured from one
+-- version. These tests run the real one and check the plugin's
+-- conclusions on its actual output, so that a pandoc release that changes
+-- a message or the log shows up here, not in a user's quickfix list.
+-- Assertions are about what the plugin makes of the output (diagnose),
+-- not about pandoc's exact wording, unless a rule depends on the wording.
+--
+--   A1  --list-output-formats has html, pdf, docx, gfm and latex, one per
+--       line, and init.output_formats reads them (W, H5).
+--   A2  Warnings on stderr: one W item per warning, continuation lines
+--       joined (D4).
+--   A3  The JSON log has as many WARNING entries as there are warnings on
+--       stderr, so diagnose pairs them; a positioned one (duplicate link)
+--       gets source, line and column (D9).
+--   A4  A YAML error exits with 64, and its E item either points at the
+--       YAML block (line 1 of the document) or has no position: never a
+--       wrong line (D10). Also from stdin, with source '' (D15).
+--   A5  From stdin, the log reports source '' and lines counted from the
+--       start of what pandoc read (Z3).
+--   A6  An unknown option is 'invalid option' (code 6); a missing defaults
+--       file is 'defaults file not found: <name>' (D6, D14).
+
+local PANDOC = vim.fn.exepath(vim.env.PD_PANDOC or 'pandoc')
+local diagnose = require('pandoc_dispatch.diagnose')
+
+local function version()
+  if PANDOC == '' then
+    return '(no pandoc)'
+  end
+  local r = vim.system({ PANDOC, '--version' }, { text = true }):wait(10000)
+  return vim.split(r.stdout or '', '\n')[1]
+end
+local VERSION = version()
+
+local function tmpdir()
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, 'p')
+  return dir
+end
+
+-- Runs the real pandoc; opts = { cwd, stdin }. Returns vim.SystemCompleted.
+local function pandoc(args, opts)
+  opts = opts or {}
+  local cmd = { PANDOC }
+  vim.list_extend(cmd, args)
+  return vim.system(cmd, { cwd = opts.cwd, stdin = opts.stdin, text = true }):wait(60000)
+end
+
+local function read_log(path)
+  local ok, log = pcall(vim.json.decode, table.concat(vim.fn.readfile(path), '\n'))
+  return ok and log or nil
+end
+
+-- A document with a positioned warning (line 6) and one without position.
+local WARN_DOC = { '# T', '', '[x][dup]', '', '[dup]: a', '[dup]: b', '', 'Math $\\begin{x}$ here.' }
+
+local suite = {}
+
+suite.test_00_pandoc_runs = function(t)
+  t.ok(PANDOC ~= '', 'pandoc not found: set PANDOC=/path/to/pandoc')
+  t.ok(VERSION:match('^pandoc %d'), 'unexpected --version: ' .. tostring(VERSION))
+end
+
+-- A1 ---------------------------------------------------------------------------
+suite.test_01_output_formats = function(t)
+  local set, err = require('pandoc_dispatch').output_formats(PANDOC)
+  t.ok(set, tostring(err))
+  for _, w in ipairs({ 'html', 'pdf', 'docx', 'gfm', 'latex' }) do
+    t.ok(set and set[w], VERSION .. ': no writer ' .. w)
+  end
+end
+
+-- A2, A3 -----------------------------------------------------------------------
+suite.test_02_warnings_and_log = function(t)
+  local dir = tmpdir()
+  vim.fn.writefile(WARN_DOC, dir .. '/doc.md')
+  local res = pandoc({ '--to=html', '--output=doc.html', '--log=log.json', '--', 'doc.md' }, { cwd = dir })
+  local log = read_log(dir .. '/log.json')
+  vim.fn.delete(dir, 'rf')
+
+  t.eq(res.code, 0, VERSION .. ': ' .. tostring(res.stderr))
+  local d = diagnose.parse(res, log)
+  t.eq(#d.items, 2, VERSION .. ': ' .. vim.inspect(d.items))
+  local dup, math = d.items[1] or {}, d.items[2] or {}
+  t.eq({ dup.type, dup.source, dup.lnum, dup.col }, { 'W', 'doc.md', 6, 1 }, VERSION .. ': the duplicate link')
+  t.ok((dup.text or ''):find("Duplicate link reference '[dup]'", 1, true), tostring(dup.text))
+  t.eq({ math.type, math.lnum }, { 'W', nil }, VERSION .. ': the math warning has no position')
+  t.ok((math.text or ''):find('Could not convert TeX math', 1, true)
+    and (math.text or ''):find('\\begin{x}', 1, true), VERSION .. ': continuation joined: ' .. tostring(math.text))
+  t.eq(d.summary, '2 warnings')
+end
+
+-- A4 ---------------------------------------------------------------------------
+local YAML_DOC = { '---', 'title: [a', '---', '', 'x' }
+
+local function check_yaml_item(t, item, source)
+  t.eq(item.type, 'E')
+  if item.lnum then
+    t.eq({ item.source, item.lnum }, { source, 1 }, VERSION .. ': a position must be the YAML block')
+  end
+end
+
+suite.test_03_yaml_error = function(t)
+  local dir = tmpdir()
+  vim.fn.writefile(YAML_DOC, dir .. '/yaml.md')
+  local res = pandoc({ '--to=html', '--output=yaml.html', '--', 'yaml.md' }, { cwd = dir })
+  vim.fn.delete(dir, 'rf')
+
+  t.eq(res.code, 64, VERSION .. ': ' .. tostring(res.stderr))
+  local d = diagnose.parse(res)
+  t.eq(d.ok, false)
+  check_yaml_item(t, d.items[1] or {}, 'yaml.md')
+end
+
+suite.test_04_yaml_error_from_stdin = function(t)
+  local res = pandoc({ '--from=markdown', '--to=html' }, { stdin = table.concat(YAML_DOC, '\n') .. '\n' })
+  t.eq(res.code, 64, VERSION .. ': ' .. tostring(res.stderr))
+  check_yaml_item(t, diagnose.parse(res).items[1] or {}, '')
+end
+
+-- A5 ---------------------------------------------------------------------------
+suite.test_05_stdin_positions = function(t)
+  local dir = tmpdir()
+  local res = pandoc({ '--from=markdown', '--to=html', '--log=' .. dir .. '/log.json' },
+    { stdin = '[x][dup]\n\n[dup]: a\n[dup]: b\n' })
+  local log = read_log(dir .. '/log.json')
+  vim.fn.delete(dir, 'rf')
+
+  local item = diagnose.parse(res, log).items[1] or {}
+  t.eq({ item.source, item.lnum }, { '', 4 }, VERSION .. ': ' .. vim.inspect(log))
+end
+
+-- A6 ---------------------------------------------------------------------------
+suite.test_06_invalid_option = function(t)
+  local res = pandoc({ '--no-such-option' })
+  t.eq(res.code, 6, VERSION)
+  t.eq(diagnose.parse(res).summary, 'invalid option')
+end
+
+suite.test_07_missing_defaults_file = function(t)
+  local dir = tmpdir()
+  vim.fn.writefile({ 'x' }, dir .. '/doc.md')
+  local res = pandoc({ '--defaults=noexiste', '--to=html', '--output=doc.html', '--', 'doc.md' }, { cwd = dir })
+  vim.fn.delete(dir, 'rf')
+
+  t.ok(res.code ~= 0, VERSION)
+  local summary = diagnose.parse(res).summary
+  t.ok(summary:find('^defaults file not found: noexiste'), VERSION .. ': ' .. summary .. ' / ' .. tostring(res.stderr))
+end
+
+return suite

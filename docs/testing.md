@@ -1,14 +1,51 @@
 # Testing
 
 ```sh
-make test            # the whole suite (≈340 tests, about 15 seconds)
+make test            # the unit suite (≈420 tests, about 20 seconds)
 make test T=argv     # only files whose name contains "argv"
+make integration     # against the real pandoc (PANDOC=/path/to/pandoc)
 make check           # lua-language-server, warnings are errors
 ```
 
-Both must pass before a change is merged; CI runs them on every pull
-request. Neovim ≥ 0.12 is required. The tests use a fake pandoc, so pandoc
-itself is not needed to run them, although `:checkhealth` cases look for it.
+All three must pass before a change is merged. Neovim ≥ 0.12 is required.
+The unit suite uses a fake pandoc, so pandoc itself is not needed to run
+it.
+
+## What CI runs
+
+| Job | Varies | Runs |
+|---|---|---|
+| unit | Neovim 0.12.0 (the minimum), 0.12.7, nightly | `make test` |
+| integration | pandoc 3.0 (the minimum), 3.7.0.2, 3.14 | `make integration` |
+| lint | — | `make check` |
+
+`nightly` is allowed to fail: it warns about what a coming Neovim breaks
+without turning the CI red. The versions are pinned, so a new release of
+Neovim or pandoc enters the matrix by editing `.github/workflows/ci.yml`.
+
+## The integration suite
+
+`tests/integration/` runs the real pandoc (`PD_PANDOC`, which `make
+integration` sets from `PANDOC`). The unit suite checks the plugin against
+output captured from one pandoc; the integration suite checks that the
+captures still describe pandoc. Its rules (A1–A7) are the plugin's
+assumptions about pandoc: the list of formats, the warnings and the JSON
+log, the YAML errors, positions from stdin, exit codes, and one export end
+to end.
+
+The tests assert what the plugin concludes from pandoc's output (what
+`diagnose` returns), not pandoc's exact wording, unless a rule depends on
+the wording. When pandoc changes a message, capture the new one as a
+fixture in `tests/fixtures/stderr/` named after the version
+(`defaults_314_1.txt`), and add a unit test with it: the unit suite then
+covers both forms with no pandoc installed.
+
+To try another version locally without installing it, extract the binary
+from the release's `.deb` and point `PANDOC` at it:
+
+```sh
+make integration PANDOC=/tmp/pandoc-3.0/usr/bin/pandoc
+```
 
 ## The runner
 

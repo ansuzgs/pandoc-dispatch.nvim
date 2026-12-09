@@ -9,7 +9,7 @@ fix="$(dirname "$0")/../fixtures"
 
 # 0. --version: :checkhealth asks for it. Before anything else.
 if [ "${1:-}" = "--version" ]; then
-  echo "pandoc 0.0-falso"
+  echo "pandoc ${FAKE_PANDOC_VERSION:-3.7-fake}"
   exit 0
 fi
 

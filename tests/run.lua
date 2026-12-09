@@ -3,6 +3,7 @@
 -- Usage:
 --   make test              every tests/unit/test_*.lua file
 --   make test T=argv       only the files whose name contains "argv"
+--   make integration       every tests/integration/test_*.lua (real pandoc)
 --
 -- Run with: nvim --clean --headless -l tests/run.lua [filter]
 --
@@ -20,7 +21,9 @@
 
 -- arg[0] is the path of the script as given to nvim -l (relative to cwd).
 local ROOT = vim.fs.dirname(vim.fs.dirname(vim.fs.abspath(arg[0])))
-local UNIT_DIR = ROOT .. '/tests/unit'
+-- PD_TEST_DIR chooses the suite: 'unit' (default) or 'integration'.
+local SUITE = vim.env.PD_TEST_DIR or 'unit'
+local UNIT_DIR = ROOT .. '/tests/' .. SUITE
 local FILTER = arg[1] -- nil without a filter
 
 -- With --clean the runtimepath does not include the repo: without this,
@@ -276,10 +279,10 @@ for _, file in ipairs(files) do
   local chunk, lerr
   local f = io.open(UNIT_DIR .. '/' .. file, 'r')
   if f then
-    chunk, lerr = loadstring(f:read('*a'), '@tests/unit/' .. file)
+    chunk, lerr = loadstring(f:read('*a'), '@tests/' .. SUITE .. '/' .. file)
     f:close()
   else
-    lerr = 'no se puede leer tests/unit/' .. file
+    lerr = 'cannot read tests/' .. SUITE .. '/' .. file
   end
   local ok, suite
   if chunk then

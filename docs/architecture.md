@@ -24,6 +24,7 @@ lua/pandoc_dispatch/
   defaults.lua  pure: pandoc defaults files (where to look, citeproc)
   formats.lua   pure: pandoc's output formats, targets for the 'x' key
   selection.lua pure: a range of lines → pandoc's stdin, and lines back
+  sections.lua  pure: a Markdown document's headings and sections
   types.lua     LuaLS type annotations only (pd.Request, pd.Command…)
 doc/pandoc-dispatch.txt         user manual (:help pandoc-dispatch)
 tests/run.lua                   test runner
@@ -98,6 +99,7 @@ numbered list of rules. Each module has its own letter:
 | U1–U9 | `ui.lua` | the menu window |
 | J1–J7 | `job.lua` | background processes |
 | Y1–Y4 | `selection.lua` | a range of lines as pandoc's stdin |
+| M1–M5 | `sections.lua` | the headings of a Markdown document and the section around a line |
 | C1–C10, L1–L9 | `config.lua` | configuration, lint |
 | V1–V4 | `defaults.lua` | defaults files |
 | W1–W3 | `formats.lua` | output formats |

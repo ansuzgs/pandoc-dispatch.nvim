@@ -25,8 +25,10 @@ local DOC = {
 -- Exports a fresh copy of DOC with opts; returns dir, buf, quickfix list,
 -- diagnostics (1-based lines) and the progress texts.
 local function export(t, opts)
+  -- The real path: see file_buffer in tests/unit/test_init.lua.
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, 'p')
+  dir = assert(vim.uv.fs_realpath(dir))
   local path = dir .. '/doc.md'
   vim.fn.writefile(DOC, path)
   vim.cmd('edit ' .. vim.fn.fnameescape(path))

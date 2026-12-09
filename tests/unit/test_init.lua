@@ -287,8 +287,11 @@ end
 -- Returns buf, path and dir; cleaned up with cleanup(buf, dir).
 -- mtime (optional): modification time set BEFORE loading.
 local function file_buffer(name, lines, filetype, mtime)
+  -- The real path: the temporary directory may be behind a symbolic link
+  -- (/var → /private/var on macOS), and Neovim resolves it in buffer names.
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, 'p')
+  dir = assert(vim.uv.fs_realpath(dir))
   local path = dir .. '/' .. name
   vim.fn.writefile(lines, path)
   if mtime then

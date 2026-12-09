@@ -12,8 +12,10 @@ format, pick where the result goes.
   other output format of your pandoc from the menu.
 - Export only a range of lines (`:'<,'>PandocDispatch run pdf`) or the
   Markdown section at the cursor (`:PandocDispatch section pdf`), with the
-  document's YAML metadata so citations still resolve. A section is
-  followed by its heading as you write, also when exporting on every write.
+  document's YAML metadata so citations still resolve, and with the notes
+  and link references it uses even when they are defined at the end. A
+  section is followed by its heading as you write, also when exporting on
+  every write.
 - Errors and warnings with a line also show up as diagnostics in the
   buffer, next to the text that caused them.
 - A viewer per target that is opened once and reloads itself (zathura,

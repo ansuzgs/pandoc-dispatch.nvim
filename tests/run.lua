@@ -16,6 +16,9 @@
 --   return {
 --     test_something = function(t) t.eq(1 + 1, 2) end,
 --   }
+--
+-- t.skip(reason) stops a test that cannot run on this machine (a missing
+-- tool, such as xelatex): it is reported as skip, not as ok.
 
 -- ── Paths ────────────────────────────────────────────────────────────────
 
@@ -57,6 +60,9 @@ end
 -- Prefix that tells an assertion failure (expected: only the message is
 -- shown) from an unexpected error (a bug: the full traceback is shown).
 local ASSERT = 'ASSERT: '
+-- Prefix of t.skip: the test cannot run here (a missing tool), which is
+-- neither a pass nor a failure.
+local SKIP = 'SKIP: '
 
 -- Deep equality. Does not handle tables with cycles (not needed here).
 local function deep_equal(a, b)
@@ -185,6 +191,12 @@ local function new_t()
     return e
   end
 
+  -- Stops the test and reports it as skipped, with the reason. Only for a
+  -- tool the machine may lack (LaTeX): never to hide a failure.
+  function t.skip(reason)
+    error(SKIP .. reason, 0)
+  end
+
   -- 'pandoc_dispatch.argv' → lua/pandoc_dispatch/argv.lua
   function t.load_pure(modname)
     local path = 'lua/' .. modname:gsub('%.', '/') .. '.lua'
@@ -226,6 +238,9 @@ end
 -- xpcall handler: an assertion shows only its message; any other error
 -- (a bug) shows the full traceback.
 local function on_error(e)
+  if type(e) == 'string' and e:sub(1, #SKIP) == SKIP then
+    return e
+  end
   if type(e) == 'string' and e:find(ASSERT, 1, true) then
     return (e:gsub(ASSERT, '', 1))
   end
@@ -257,7 +272,7 @@ local function sorted_test_names(suite)
   return names
 end
 
-local total, failed = 0, 0
+local total, failed, skipped = 0, 0, 0
 
 local function fail(label, detail)
   failed = failed + 1
@@ -305,6 +320,9 @@ for _, file in ipairs(files) do
       local test_ok, err = xpcall(suite[name], on_error, new_t())
       if test_ok then
         out('ok    ' .. label)
+      elseif type(err) == 'string' and err:sub(1, #SKIP) == SKIP then
+        skipped = skipped + 1
+        out('skip  ' .. label .. ': ' .. err:sub(#SKIP + 1))
       else
         fail(label, err)
       end
@@ -312,6 +330,7 @@ for _, file in ipairs(files) do
   end
 end
 
-out(('\n%d tests, %d %s'):format(total, failed, failed == 1 and 'failure' or 'failures'))
+out(('\n%d tests, %d %s%s'):format(total, failed, failed == 1 and 'failure' or 'failures',
+  skipped > 0 and (', %d skipped'):format(skipped) or ''))
 io.stdout:flush() -- os.exit does not flush the buffer: without this the summary is lost
 os.exit(failed > 0 and 1 or 0)

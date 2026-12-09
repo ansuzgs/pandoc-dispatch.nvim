@@ -338,6 +338,15 @@
 --       export (nil without a section).
 --   Z28 :[range]PandocDispatch section → WARN 'section takes no range', and
 --       nothing else.
+--
+-- v0.5 — Definitions of a range or a section (rule Z29):
+--
+--   Z29 An export of a range or a section of a buffer read as markdown (as
+--       Z21) also sends the notes and link references it uses that are
+--       defined outside it (sections.needed, selection Y5); positions inside
+--       them point at their lines of the document (Y6); the definitions in
+--       it that nothing uses are sent as blank lines (sections.unused,
+--       selection Y7). With another reader, a range is sent as before.
 
 local pd = require('pandoc_dispatch')
 
@@ -4264,6 +4273,91 @@ suite.test_z_31_section_takes_no_range = function(t)
 
   t.ok(warn, 'WARN "section takes no range"')
   t.eq({ title, argv }, { nil, nil }, 'no menu, no process')
+end
+
+-- Z29 ---------------------------------------------------------------------------------
+local NOTE_DOC = {
+  '---',                       -- 1
+  'title: Tesis',              -- 2
+  '---',                       -- 3
+  '',                          -- 4
+  '# Introducción',            -- 5
+  '',                          -- 6
+  'Texto[^a] y un [enlace].',  -- 7
+  '',                          -- 8
+  '# Métodos',                 -- 9
+  '',                          -- 10
+  'Sin notas.',                -- 11
+  '',                          -- 12
+  '[^a]: Nota a.',             -- 13
+  '',                          -- 14
+  '[enlace]: https://e.org',   -- 15
+}
+local NOTE_DEFS = { '', '[^a]: Nota a.', '', '[enlace]: https://e.org' }
+
+-- The YAML block, lines first..last of NOTE_DOC and, after them, defs.
+local function note_stdin(first, last, defs)
+  local out = vim.list_extend(vim.deepcopy(YAML), vim.list_slice(NOTE_DOC, first, last))
+  return vim.list_extend(out, defs or {})
+end
+
+suite.test_z_32_definitions_go_with_the_section = function(t)
+  local buf, _, dir = file_buffer('doc.md', NOTE_DOC, 'markdown')
+  local sec, range, own
+  with_sec(t, {}, function(ctx)
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { section = 'introducción', mode = 'file' })
+    wait_free(buf)
+    sec = ctx.read()
+    vim.cmd('7PandocDispatch run html')
+    wait_free(buf)
+    range = ctx.read()
+    -- Métodos has the definitions, and uses none: they go blank.
+    pd.run('html', { section = 'métodos', mode = 'file' })
+    wait_free(buf)
+    own = ctx.read()
+  end)
+  cleanup(buf, dir)
+
+  t.eq(sec, note_stdin(5, 8, NOTE_DEFS), 'section')
+  t.eq(range, note_stdin(7, 7, NOTE_DEFS), 'range')
+  t.eq(own, vim.list_extend(note_stdin(9, 12), { '', '', '' }), 'nothing to add, two to drop')
+end
+
+suite.test_z_33_only_for_markdown = function(t)
+  local buf, _, dir = file_buffer('doc.rst', NOTE_DOC, 'rst')
+  local got
+  with_sec(t, {}, function(ctx)
+    vim.api.nvim_set_current_buf(buf)
+    vim.cmd('7PandocDispatch run html')
+    wait_free(buf)
+    got = ctx.read()
+  end)
+  cleanup(buf, dir)
+
+  t.eq(got, note_stdin(7, 7), 'as before: no definitions')
+end
+
+suite.test_z_34_positions_inside_a_definition = function(t)
+  reset_qf()
+  local buf, _, dir = file_buffer('doc.md', NOTE_DOC, 'markdown')
+  local qf
+  -- stdin: YAML 1–3, lines 5–8 at 4–7, blank 8, the note (line 13) at 9.
+  with_fake(t, { FAKE_PANDOC_STDERR = 'stderr/html_aviso_0.txt', FAKE_PANDOC_LOG = 'log/stdin_aviso_nota_0.json' },
+    function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.run('html', { section = 'introducción', mode = 'file' })
+      t.ok(wait_free(buf), 'the export did not finish')
+      qf = vim.fn.getqflist()
+    end)
+  reset_qf()
+  local dg = diags(buf)
+  vim.diagnostic.reset(ns(), buf)
+  cleanup(buf, dir)
+
+  t.eq(#qf, 1, vim.inspect(qf))
+  t.eq({ qf[1].bufnr == buf, qf[1].lnum, qf[1].col }, { true, 13, 3 })
+  t.eq({ #dg, dg[1] and dg[1].lnum }, { 1, 12 })
 end
 
 return suite

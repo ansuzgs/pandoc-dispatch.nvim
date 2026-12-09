@@ -44,6 +44,40 @@
 --       nothing is left. A repeated id gets '-1', '-2'… in document order.
 --   M5  find_by_id(lines, id) → sec of the heading with that id, or nil,
 --       err 'section not found: <id>'.
+--   M6  needed(lines, first, last) → list of { first, last }, in document
+--       order: the definitions outside lines first..last that those lines
+--       use, and those that the definitions added use, and so on. pandoc
+--       does not find a note or a link reference whose definition is not
+--       in what it reads, and leaves '[^1]' as text, without a warning;
+--       adding every definition instead would make it warn about each one
+--       not used.
+--       - Definitions: a note '[^label]:' or a link reference '[label]:',
+--         indented at most 3 spaces, at the start of a block (M2), or
+--         unindented on the line after the first paragraph of a note or
+--         after a link reference. Never inside a fenced code block or a
+--         YAML block, nor in the middle of a paragraph.
+--       - A note goes on with the non-blank lines after it, up to one
+--         that starts a definition, and then, after blank lines, with
+--         each block that starts indented 4 spaces or a tab (its
+--         paragraphs), including the non-blank lines that follow it. A
+--         link reference goes on with the non-blank indented lines after
+--         it (its URL or title on the next line).
+--       - Uses: in the lines of the range, except those of its unused
+--         definitions (M7), and in the definitions kept. '[^label]' for a
+--         note, label as written; for a link, any
+--         '[text]' whose text is a label, case and runs of spaces ignored
+--         ('[t][ref]', '[ref][]' and '[ref]'). Not inside inline code
+--         (backticks) or a fenced code block, and the label of a
+--         definition is not a use. Lines indented 4 spaces outside a note
+--         (an indented code block) count as text.
+--       - Only definitions with all their lines outside first..last; for a
+--         label defined more than once, all of them.
+--       - A range partly outside the document: its lines that exist.
+--   M7  unused(lines, first, last) → list of { first, last }, in document
+--       order: the definitions with all their lines inside first..last
+--       that neither the rest of the range nor the definitions kept (in
+--       the range or added by M6) use. pandoc would warn of each unused
+--       note: the notes at the end of a document are in its last section.
 --   No function modifies its arguments.
 
 local M = {}
@@ -277,6 +311,184 @@ function M.find_by_id(lines, id)
     end
   end
   return nil, 'section not found: ' .. id
+end
+
+-- M6: a definition at the start of line l: '^label' for a note, the
+-- normalized label for a link reference; nil if none.
+local function def_key(l)
+  local note = l:match('^ ? ? ?%[%^([^%]]+)%]:')
+  if note then
+    return '^' .. note
+  end
+  local label = l:match('^ ? ? ?%[([^%]%^][^%]]*)%]:')
+  return label and lower(label):gsub('%s+', ' '):match('^%s*(.-)%s*$')
+end
+
+-- M6: the last line of the note that starts at line i.
+local function note_end(lines, i)
+  local j = i
+  -- Its first paragraph: up to a definition at the start of a line.
+  while lines[j + 1] and lines[j + 1]:match('%S') and not (lines[j + 1]:match('^%[') and def_key(lines[j + 1])) do
+    j = j + 1
+  end
+  -- Its other blocks: after blank lines, indented 4 spaces or a tab.
+  while true do
+    local k = j + 1
+    while lines[k] and not lines[k]:match('%S') do
+      k = k + 1
+    end
+    if k == j + 1 or not lines[k] or not (lines[k]:match('^    ') or lines[k]:match('^\t')) then
+      return j
+    end
+    j = k
+    while lines[j + 1] and lines[j + 1]:match('%S') do
+      j = j + 1
+    end
+  end
+end
+
+-- M6: the last line of the link reference that starts at line i.
+local function ref_end(lines, i)
+  local j = i
+  while lines[j + 1] and lines[j + 1]:match('^%s+%S') do
+    j = j + 1
+  end
+  return j
+end
+
+-- M6: the definitions of the document, { first, last, key }, and the
+-- lines of code (fenced) or YAML, where nothing is a use.
+local function definitions(lines)
+  local heading_end = {}
+  for _, h in ipairs(M.headings(lines)) do
+    local under = lines[h.lnum + 1] or ''
+    heading_end[h.lnum] = (under:match('^=+%s*$') or under:match('^%-+%s*$')) and h.lnum + 1 or h.lnum
+  end
+  local defs, code = {}, {}
+  local blank_before, fence = true, nil
+  local i = 1
+  while i <= #lines do
+    local l = lines[i]
+    if fence then
+      code[i] = true
+      if closes(l, fence) then
+        fence = nil
+        blank_before = true
+      end
+      i = i + 1
+    else
+      local run = l:match('^ ? ? ?(```+)') or l:match('^ ? ? ?(~~~+)')
+      if run and not closed_after(lines, i, run) then
+        run = nil
+      end
+      local yaml = blank_before and not run and yaml_close(lines, i)
+      local key = blank_before and not run and not yaml and def_key(l)
+      if run then
+        code[i], fence, blank_before = true, run, false
+        i = i + 1
+      elseif yaml then
+        for j = i, yaml do
+          code[j] = true
+        end
+        blank_before = true
+        i = yaml + 1
+      elseif key then
+        local last = key:sub(1, 1) == '^' and note_end(lines, i) or ref_end(lines, i)
+        defs[#defs + 1] = { first = i, last = last, key = key }
+        blank_before = true -- the next definition may follow at once
+        i = last + 1
+      elseif heading_end[i] then
+        blank_before = true
+        i = heading_end[i] + 1
+      else
+        blank_before = not l:match('%S')
+        i = i + 1
+      end
+    end
+  end
+  return defs, code
+end
+
+-- M6: the keys used by lines a..b (but those in skip), into keys.
+local function uses(lines, a, b, code, starts, keys, skip)
+  for i = math.max(a, 1), math.min(b, #lines) do
+    if not code[i] and not (skip and skip[i]) then
+      local l = lines[i]:gsub('(`+).-%1', '') -- inline code
+      if starts[i] then
+        l = l:gsub('^ ? ? ?%[[^%]]*%]:', '', 1) -- its own label
+      end
+      for note in l:gmatch('%[%^([^%]]+)%]') do
+        keys['^' .. note] = true
+      end
+      for text in l:gmatch('%[([^%[%]]+)%]') do
+        if text:sub(1, 1) ~= '^' then
+          keys[lower(text):gsub('%s+', ' '):match('^%s*(.-)%s*$')] = true
+        end
+      end
+    end
+  end
+end
+
+-- M6, M7: the definitions kept, from the uses of the range without its
+-- own definitions. Returns defs, kept (index → true), inside (index → true).
+local function closure(lines, first, last)
+  local defs, code = definitions(lines)
+  local starts, inside, skip = {}, {}, {}
+  for k, d in ipairs(defs) do
+    starts[d.first] = true
+    if d.first >= first and d.last <= last then
+      inside[k] = true
+      for i = d.first, d.last do
+        skip[i] = true
+      end
+    end
+  end
+  local keys, kept = {}, {}
+  uses(lines, first, last, code, starts, keys, skip)
+  local more = true
+  while more do
+    more = false
+    for k, d in ipairs(defs) do
+      if not kept[k] and keys[d.key] and (inside[k] or d.last < first or d.first > last) then
+        kept[k] = true
+        more = true
+        uses(lines, d.first, d.last, code, starts, keys)
+      end
+    end
+  end
+  return defs, kept, inside
+end
+
+-- M6: the definitions outside first..last that it needs, in order.
+---@param lines string[]
+---@param first integer
+---@param last integer
+---@return integer[][]
+function M.needed(lines, first, last)
+  local defs, kept, inside = closure(lines, first, last)
+  local out = {}
+  for k, d in ipairs(defs) do
+    if kept[k] and not inside[k] then
+      out[#out + 1] = { d.first, d.last }
+    end
+  end
+  return out
+end
+
+-- M7: the definitions inside first..last that nothing uses, in order.
+---@param lines string[]
+---@param first integer
+---@param last integer
+---@return integer[][]
+function M.unused(lines, first, last)
+  local defs, kept, inside = closure(lines, first, last)
+  local out = {}
+  for k, d in ipairs(defs) do
+    if inside[k] and not kept[k] then
+      out[#out + 1] = { d.first, d.last }
+    end
+  end
+  return out
 end
 
 return M

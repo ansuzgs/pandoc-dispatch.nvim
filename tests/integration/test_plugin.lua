@@ -4,6 +4,13 @@
 --   A7  M.run to html creates the file; a positioned warning reaches the
 --       quickfix list and the buffer's diagnostics at its line. With a
 --       range (stdin, YAML prepended) the line is the document's.
+--   A10 On real documents (tests/fixtures/docs): a section of the long
+--       Markdown thesis to html with citeproc, with the notes and link
+--       references defined at the end and a citation inside one of them,
+--       all resolved, and no warning, also for the last section, which
+--       has the definitions of the whole document; the LaTeX article to html; a section
+--       of it refused (sections need markdown); a section of the thesis to
+--       PDF with xelatex (skipped where there is no xelatex).
 
 local pd = require('pandoc_dispatch')
 local PANDOC = vim.fn.exepath(vim.env.PD_PANDOC or 'pandoc')
@@ -77,6 +84,124 @@ suite.test_02_range = function(t)
   t.ok(made, 'doc.L7-10.html')
   t.eq({ qf[1] and qf[1].bufnr == buf, qf[1] and qf[1].lnum }, { true, 10 }, 'the line of the document')
   t.eq(dg, { 10 })
+end
+
+-- A10 --------------------------------------------------------------------------
+local DOCS = vim.fs.joinpath(vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, 'S').source:sub(2))), 'fixtures/docs')
+
+-- Copies tests/fixtures/docs to a temporary directory and opens name there.
+-- Returns dir, buf.
+local function open_doc(name)
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, 'p')
+  dir = assert(vim.uv.fs_realpath(dir))
+  for file in vim.fs.dir(DOCS) do
+    vim.fn.writefile(vim.fn.readfile(DOCS .. '/' .. file, 'b'), dir .. '/' .. file, 'b')
+  end
+  vim.cmd('edit ' .. vim.fn.fnameescape(dir .. '/' .. name))
+  return dir, vim.api.nvim_get_current_buf()
+end
+
+-- Runs fn() with the real pandoc, and waits for the export of buf.
+-- Returns the quickfix list and the notifications.
+local function with_pandoc(t, buf, fn)
+  local saved, notify = vim.g.pandoc_dispatch, vim.notify
+  local notes = {}
+  vim.notify = function(msg, level) notes[#notes + 1] = { msg = msg, level = level } end
+  vim.g.pandoc_dispatch = { cmd = PANDOC, open = false }
+  vim.fn.setqflist({}, 'f')
+  local ok, err = pcall(fn)
+  local done = vim.wait(120000, function() return pd._running[buf] == nil end, 50)
+  vim.g.pandoc_dispatch, vim.notify = saved, notify
+  t.ok(ok, tostring(err))
+  t.ok(done, 'the export did not finish')
+  local qf = vim.fn.getqflist()
+  vim.cmd('cclose')
+  return qf, notes
+end
+
+local function read(path)
+  return vim.uv.fs_stat(path) and table.concat(vim.fn.readfile(path), '\n') or nil
+end
+
+suite.test_03_section_of_a_thesis = function(t)
+  local dir, buf = open_doc('tesis.md')
+  local qf = with_pandoc(t, buf, function()
+    pd.run('html', { section = 'resultados', mode = 'file', toggles = { standalone = true, citeproc = true } })
+  end)
+  local html = read(dir .. '/tesis.resultados.html')
+  cleanup(dir, buf)
+
+  t.ok(html, 'tesis.resultados.html')
+  html = html or ''
+  t.eq(qf, {}, 'no warnings')
+  t.ok(not html:find('[^', 1, true), 'a note left as text')
+  t.ok(html:find('Los resultados citan', 1, true), 'the note, defined at the end')
+  t.ok(html:find('https://example.org/datos', 1, true), 'the reference used by the note')
+  t.ok(html:find('MacFarlane', 1, true), 'the citation inside the note, resolved')
+  t.ok(not html:find('Ninguna nota aquí', 1, true), 'only the section')
+
+  -- The last section has every definition, and uses none.
+  dir, buf = open_doc('tesis.md')
+  qf = with_pandoc(t, buf, function()
+    pd.run('html', { section = 'referencias', mode = 'file', toggles = { standalone = true, citeproc = true } })
+  end)
+  local made = vim.uv.fs_stat(dir .. '/tesis.referencias.html') ~= nil
+  cleanup(dir, buf)
+  t.ok(made, 'tesis.referencias.html')
+  t.eq(qf, {}, 'no warning about unused notes')
+end
+
+suite.test_04_latex_source = function(t)
+  local dir, buf = open_doc('articulo.tex')
+  t.eq(vim.bo[buf].filetype, 'tex')
+  local qf = with_pandoc(t, buf, function()
+    pd.run('html', { mode = 'file', toggles = { standalone = true } })
+  end)
+  local html = read(dir .. '/articulo.html') or ''
+  vim.api.nvim_win_set_cursor(0, { 30, 0 })
+  local _, notes = with_pandoc(t, buf, function() pd.section('html') end)
+  local made = vim.uv.fs_stat(dir .. '/articulo.modelo.html') ~= nil
+  cleanup(dir, buf)
+
+  t.eq(qf, {}, 'no warnings')
+  t.ok(html:find('Un artículo de ejemplo', 1, true) and html:find('Modelo', 1, true), 'articulo.html')
+  t.ok(html:find('footnote', 1, true), 'the \\footnote')
+  local err = vim.tbl_filter(function(n) return n.level == vim.log.levels.ERROR end, notes)
+  t.ok(err[1] and err[1].msg:find('sections need markdown (this buffer is read as latex)', 1, true),
+    vim.inspect(notes))
+  t.ok(not made, 'no export')
+end
+
+suite.test_05_section_to_pdf = function(t)
+  if vim.fn.executable('xelatex') == 0 then
+    t.skip('no xelatex')
+  end
+  local dir, buf = open_doc('tesis.md')
+  local qf = with_pandoc(t, buf, function()
+    pd.run('pdf', { section = 'métodos', mode = 'file', toggles = { citeproc = true } })
+  end)
+  local path = dir .. '/tesis.métodos.pdf'
+  local f = io.open(path, 'rb')
+  local head = f and f:read(5)
+  if f then
+    f:close()
+  end
+  -- The note of the div, defined at the end, is in the PDF's text.
+  local text = vim.fn.executable('pdftotext') == 1 and head
+    and vim.system({ 'pdftotext', path, '-' }, { text = true }):wait().stdout or nil
+  cleanup(dir, buf)
+
+  t.eq(head, '%PDF-', 'tesis.métodos.pdf')
+  if text then
+    t.ok(text:find('Nota usada dentro del div', 1, true), text)
+    t.ok(not text:find('[^div]', 1, true), 'the note left as text')
+  end
+  -- LaTeX may warn about its own version; pandoc's warnings about the
+  -- document would be about notes or links.
+  for _, item in ipairs(qf) do
+    t.ok(not item.text:find('[Nn]ote') and not item.text:find('[Rr]eference'), item.text)
+  end
 end
 
 return suite

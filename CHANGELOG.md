@@ -9,6 +9,20 @@ ways; such changes are listed under **Changed** and explained.
 
 ## [Unreleased]
 
+### Added
+
+- A range or a section of a Markdown document carries the notes and link
+  references it uses that are defined elsewhere, usually at the end, with
+  those they use in turn. Before, pandoc printed them as text (`[^1]`)
+  without a warning. The definitions inside the range that nothing uses
+  are sent as blank lines, so pandoc does not warn about each one, and
+  positions still point at the document (`:help
+  pandoc-dispatch-footnotes`).
+- The integration suite exports a long thesis (notes of several
+  paragraphs, references with titles, citations inside notes) section by
+  section, a LaTeX article, and a section to PDF when xelatex is
+  installed; a test the machine cannot run is reported as `skip`.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

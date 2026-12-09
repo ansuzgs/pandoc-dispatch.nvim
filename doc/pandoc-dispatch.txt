@@ -24,14 +24,17 @@ Requirements: Neovim 0.12 or later and pandoc 3.0 or later. A PDF engine
 1. Usage                                               *pandoc-dispatch-usage*
 
                                                              *:PandocDispatch*
-:PandocDispatch                 Open the menu for the current buffer.
-:PandocDispatch menu            Same as above.
+:[range]PandocDispatch          Open the menu for the current buffer.
+                                With a [range], for example `:'<,'>`, the
+                                menu exports only those lines (see
+                                |pandoc-dispatch-range|).
+:PandocDispatch menu            Same as above, also with a [range].
 :PandocDispatch run {target}    Export to {target} (an id such as `html` or
                                 `pdf`) without the menu, with the toggles of
                                 the last export of this buffer. Whether the
                                 result is opened follows the `open` option.
 :PandocDispatch repeat          Repeat the last export of this buffer: same
-                                target, mode and toggles.
+                                target, mode, toggles and range.
 :PandocDispatch cancel          Stop the export running in this buffer.
 :[range]PandocDispatch run {target}
                                 Export only the lines of [range], for
@@ -43,8 +46,9 @@ The subcommands complete with <Tab>.
                                                      *<Plug>(PandocDispatch)*
                                                *<Plug>(PandocDispatchRepeat)*
 The plugin defines no key mappings. Map the two |<Plug>| mappings to keys
-you like (see |vim.keymap.set()|): >lua
-    vim.keymap.set('n', '<leader>e', '<Plug>(PandocDispatch)')
+you like (see |vim.keymap.set()|). `<Plug>(PandocDispatch)` also works in
+visual mode, for the selected lines: >lua
+    vim.keymap.set({ 'n', 'x' }, '<leader>e', '<Plug>(PandocDispatch)')
     vim.keymap.set('n', '<leader>E', '<Plug>(PandocDispatchRepeat)')
 <
 The buffer must be a file: unsaved changes are written before pandoc runs,
@@ -53,15 +57,23 @@ relative paths in the document (images, bibliographies) work as they do from
 a terminal. Only one export per buffer runs at a time.
 
                                                      *pandoc-dispatch-range*
-With a range, `run` sends only those lines to pandoc, and the result goes
-next to the document as `{file}.L{first}-{last}.{ext}`, so it does not
-replace the export of the whole document. If the document starts with a
-YAML metadata block and the range comes after it, the block is sent too:
-the title, the bibliography or the language still apply, and citations
-still resolve. Positions in the quickfix list and the diagnostics point at
-the lines of the document; the text of a pandoc warning keeps pandoc's own
-line numbers, which count from the start of what it read. For now a range
-works only with `run`, and `repeat` does not repeat it.
+With a range, only those lines go to pandoc, and the result goes next to
+the document as `{file}.L{first}-{last}.{ext}`, so it does not replace the
+export of the whole document. The range is always whole lines, even from a
+characterwise or blockwise visual selection. With a range the menu's title
+shows it (` pandoc · lines 10–40 `), and every export from that menu uses
+it, except `.`, which repeats the last export as it was.
+
+If the document starts with a YAML metadata block and the range comes
+after it, the block is sent too: the title, the bibliography or the
+language still apply, and citations still resolve. Positions in the
+quickfix list and the diagnostics point at the lines of the document; the
+text of a pandoc warning keeps pandoc's own line numbers, which count from
+the start of what it read.
+
+`repeat` exports the same line numbers again, with their current content:
+it does not follow the text if you insert or delete lines above. If the
+document has become shorter than the range, it reports an error.
 
 Progress is reported as a |progress-message|: "exporting…" while pandoc
 runs, then "ok", the number of warnings, or a short summary of the error.

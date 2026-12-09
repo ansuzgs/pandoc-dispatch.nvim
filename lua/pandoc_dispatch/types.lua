@@ -65,6 +65,7 @@
 ---@field catalog { targets: pd.Target[], toggles: pd.Toggle[] }
 ---@field applies fun(toggle: pd.Toggle, writer: string, target?: pd.Target): boolean
 ---@field toggles? table<string, boolean>
+---@field title? string                -- U10: default ' pandoc '
 ---@field on_action fun(action: pd.MenuAction)
 
 ---@class pd.Menu                     -- what ui.open returns

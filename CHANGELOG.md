@@ -21,10 +21,12 @@ ways; such changes are listed under **Changed** and explained.
 - Errors and warnings with a line in the document are also shown as
   `vim.diagnostic` in its buffer (source `pandoc`). On by default; turn it
   off with the `diagnostics` option.
-- `:[range]PandocDispatch run {target}` exports only those lines, through
-  stdin, to `{file}.L{first}-{last}.{ext}`. The document's YAML block is
-  sent along when the range does not include it, and positions in the
-  quickfix list and diagnostics point at the document
+- Export a range of lines: `:[range]PandocDispatch run {target}`, or the
+  menu with `:'<,'>PandocDispatch` or `<Plug>(PandocDispatch)` in visual
+  mode. The lines go through stdin and the result to
+  `{file}.L{first}-{last}.{ext}`. The document's YAML block is sent along
+  when the range does not include it, positions in the quickfix list and
+  diagnostics point at the document, and `repeat` remembers the range
   (`:help pandoc-dispatch-range`).
 
 ### Changed

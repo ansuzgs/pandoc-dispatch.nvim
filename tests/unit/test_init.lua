@@ -241,9 +241,10 @@
 -- v0.2: exporting a range of lines (part 1: run).
 --
 --   Z1  :[range]PandocDispatch run <id> → M.run(id, { range = { l1, l2 } })
---       (M.command(fargs, range)). Without a range, as before. A range with
---       another subcommand, or none → WARN 'a range only works with run'
---       and nothing else.
+--       (M.command(fargs, range)). Without a range, as before. (Part 2) A
+--       range is also taken by menu and by no subcommand (Z7); with repeat
+--       or cancel → WARN 'repeat uses the range of the last export' /
+--       'cancel takes no range', and nothing else.
 --   Z2  With opts.range: the buffer is saved first (I5); its lines go
 --       through selection.slice, and the text (lines joined with '\n' plus
 --       a final '\n') is pandoc's stdin; argv gets req.range (R16, R17).
@@ -253,8 +254,23 @@
 --   Z4  The progress text is '<id> (lines A–B): …' (exporting and the end);
 --       the PandocDispatchDone data carry range = { A, B } (nil without).
 --   Z5  Buffer mode: the output buffer is 'pandoc://<id>/<path>:A-B'.
---   Z6  For now a ranged export does NOT update last[buf]: repeat would
---       export the whole document (part 2 changes this).
+--   Z6  (Part 2) A ranged export saves its range in last[buf].range; an
+--       export of the whole document leaves last[buf].range = nil.
+--
+-- Part 2: the menu, repeat and visual mode.
+--
+--   Z7  :[range]PandocDispatch [menu] → M.open({ range = { l1, l2 } }).
+--   Z8  With a range the menu's title is ' pandoc · lines A–B ' (U10);
+--       without one, ' pandoc '.
+--   Z9  The menu's actions carry the range: run → M.run(id, { mode,
+--       toggles, range }); 'x' → M.run('x:<f>', { target, toggles, range }).
+--   Z10 '.' in the menu repeats what was saved (M.repeat_last), with its own
+--       range or none: the menu's range does not apply to it.
+--   Z11 M.repeat_last passes the saved range: the same lines, as they are
+--       NOW. A range that no longer fits → the ERROR of Y4, no process.
+--   Z12 <Plug>(PandocDispatch) also exists in visual mode ('x'): it opens
+--       the menu with the selected lines (whole lines, whatever the kind
+--       of visual selection).
 
 local pd = require('pandoc_dispatch')
 
@@ -3187,22 +3203,22 @@ suite.test_z_08_output_buffer_name = function(t)
 end
 
 -- Z6 ---------------------------------------------------------------------------------
-suite.test_z_09_last_is_not_updated = function(t)
+suite.test_z_09_last_saves_the_range = function(t)
   local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
-  local before, after
+  local ranged, whole
   with_fake(t, {}, function()
     vim.api.nvim_set_current_buf(buf)
-    pd.run('docx', { mode = 'file' })
-    t.ok(wait_free(buf), 'the export did not finish')
-    before = vim.deepcopy(pd._last[buf])
     pd.run('html', { range = { 5, 7 }, mode = 'file' })
     t.ok(wait_free(buf), 'the export did not finish')
-    after = vim.deepcopy(pd._last[buf])
+    ranged = vim.deepcopy(pd._last[buf])
+    pd.run('docx', { mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    whole = vim.deepcopy(pd._last[buf])
   end)
   cleanup(buf, dir)
 
-  t.eq(before and before.target, 'docx', 'precondition')
-  t.eq(after, before, 'the ranged export left last as it was')
+  t.eq({ ranged and ranged.target, ranged and ranged.range }, { 'html', { 5, 7 } })
+  t.eq({ whole and whole.target, whole and whole.range }, { 'docx', nil }, 'the whole document again: no range')
 end
 
 -- Z1 ---------------------------------------------------------------------------------
@@ -3240,29 +3256,198 @@ suite.test_z_11_command_without_range_is_unchanged = function(t)
   t.ok(made, 'the whole document, as before')
 end
 
-suite.test_z_12_range_with_another_subcommand = function(t)
+suite.test_z_12_range_with_repeat_or_cancel = function(t)
   local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
-  local notes, opened = nil, false
-  local real_open = pd.open
+  local notes, repeated = nil, 0
+  local real_repeat = pd.repeat_last
   ---@diagnostic disable-next-line: duplicate-set-field (replacing it is the point)
-  pd.open = function() opened = true end
+  pd.repeat_last = function() repeated = repeated + 1 end
   local ok, e = pcall(with_fake, t, {}, function(n)
     notes = n
     vim.api.nvim_set_current_buf(buf)
-    pd.command({}, { 5, 6 })
     pd.command({ 'repeat' }, { 5, 6 })
+    pd.command({ 'cancel' }, { 5, 6 })
   end)
-  pd.open = real_open
+  pd.repeat_last = real_repeat
   cleanup(buf, dir)
   if not ok then
     error(e, 0)
   end
 
-  t.eq(opened, false, 'the menu does not open')
-  t.eq(#vim.tbl_filter(function(n)
-    return n.level == vim.log.levels.WARN and n.msg:find('a range only works with run', 1, true) ~= nil
-  end, notes or {}), 2, show(notes))
-  t.eq(pd._running[buf], nil, 'nothing started')
+  notes = notes or {}
+  t.ok(find_note(notes, vim.log.levels.WARN, 'repeat uses the range of the last export'), show(notes))
+  t.ok(find_note(notes, vim.log.levels.WARN, 'cancel takes no range'), show(notes))
+  t.eq(repeated, 0, 'repeat did not run')
+end
+
+-- Part 2 -------------------------------------------------------------------------------
+
+-- Title of the open menu (the first float), as a string; nil without one.
+local function menu_title()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    local cfg = vim.api.nvim_win_get_config(win)
+    if cfg.relative ~= '' then
+      return cfg.title and cfg.title[1] and cfg.title[1][1]
+    end
+  end
+  return nil
+end
+
+-- Replaces pd.run with a recorder while body runs; returns the calls.
+local function recording_run(body)
+  local calls, real = {}, pd.run
+  ---@diagnostic disable-next-line: duplicate-set-field (replacing it is the point)
+  pd.run = function(id, opts) calls[#calls + 1] = { id = id, opts = vim.deepcopy(opts) } end
+  local ok, e = pcall(body)
+  pd.run = real
+  if not ok then
+    error(e, 0)
+  end
+  return calls
+end
+
+local function load_plugin(t)
+  if vim.fn.exists(':PandocDispatch') ~= 2 or vim.fn.maparg('<Plug>(PandocDispatch)', 'x') == '' then
+    vim.g.loaded_pandoc_dispatch = nil
+    dofile(t.root .. '/plugin/pandoc_dispatch.lua')
+  end
+end
+
+-- Z7, Z8 -------------------------------------------------------------------------------
+suite.test_z_13_menu_with_a_range = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  load_plugin(t)
+  local ranged, plain, via_menu
+  with_fake(t, {}, function()
+    vim.api.nvim_set_current_buf(buf)
+    vim.cmd('5,7PandocDispatch')
+    ranged = menu_title()
+    feed('q')
+    vim.cmd('6,8PandocDispatch menu')
+    via_menu = menu_title()
+    feed('q')
+    vim.cmd('PandocDispatch')
+    plain = menu_title()
+    feed('q')
+  end)
+  cleanup(buf, dir)
+
+  t.eq({ ranged, via_menu, plain }, { ' pandoc · lines 5–7 ', ' pandoc · lines 6–8 ', ' pandoc ' })
+end
+
+-- Z9 -----------------------------------------------------------------------------------
+suite.test_z_14_menu_actions_carry_the_range = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local calls
+  with_fake(t, {}, function()
+    calls = recording_run(function()
+      vim.api.nvim_set_current_buf(buf)
+      pd.open({ range = { 5, 7 } })
+      feed('h')
+      feed('f')
+    end)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(#calls, 1, vim.inspect(calls))
+  t.eq({ calls[1].id, calls[1].opts.mode, calls[1].opts.range }, { 'html', 'file', { 5, 7 } })
+end
+
+suite.test_z_15_other_format_carries_the_range = function(t)
+  clear_formats()
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local calls
+  with_fake(t, {}, function()
+    calls = recording_run(function()
+      with_select('rst', function()
+        vim.api.nvim_set_current_buf(buf)
+        pd.open({ range = { 5, 7 } })
+        feed('x')
+      end)
+    end)
+  end)
+  cleanup(buf, dir)
+
+  t.eq({ calls[1] and calls[1].id, calls[1] and calls[1].opts.range }, { 'x:rst', { 5, 7 } })
+end
+
+-- Z10 ----------------------------------------------------------------------------------
+suite.test_z_16_dot_repeats_what_was_saved = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local calls
+  with_fake(t, {}, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('docx', { mode = 'file' }) -- saved: the whole document
+    t.ok(wait_free(buf), 'the export did not finish')
+    calls = recording_run(function()
+      pd.open({ range = { 5, 7 } })
+      feed('.')
+    end)
+  end)
+  cleanup(buf, dir)
+
+  t.eq(#calls, 1, vim.inspect(calls))
+  t.eq({ calls[1].id, calls[1].opts.range }, { 'docx', nil }, 'not the range of the menu')
+end
+
+-- Z11 ----------------------------------------------------------------------------------
+suite.test_z_17_repeat_exports_the_same_lines = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local stdin = dir .. '/stdin.txt'
+  local read
+  with_fake(t, { FAKE_PANDOC_STDIN = stdin }, function()
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { range = { 8, 9 }, mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    vim.fn.delete(stdin)
+    vim.api.nvim_buf_set_lines(buf, 8, 9, false, { 'texto dos, nuevo' })
+    pd.repeat_last()
+    t.ok(wait_free(buf), 'the repeat did not finish')
+    read = vim.fn.filereadable(stdin) == 1 and vim.fn.readfile(stdin) or nil
+  end)
+  cleanup(buf, dir)
+
+  t.eq(read, { '---', 'title: Informe', '---', '# Dos', 'texto dos, nuevo' }, 'lines 8–9 as they are now')
+end
+
+suite.test_z_18_repeat_with_a_range_that_no_longer_fits = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  local notes, argv
+  local dump = dir .. '/argv.txt'
+  with_fake(t, { FAKE_PANDOC_ARGV = dump }, function(n)
+    notes = n
+    vim.api.nvim_set_current_buf(buf)
+    pd.run('html', { range = { 8, 9 }, mode = 'file' })
+    t.ok(wait_free(buf), 'the export did not finish')
+    vim.fn.delete(dump)
+    vim.api.nvim_buf_set_lines(buf, 5, -1, false, {}) -- 5 lines left
+    pd.repeat_last()
+    wait_free(buf)
+    argv = take_argv(dump)
+  end)
+  cleanup(buf, dir)
+
+  t.ok(find_note(notes or {}, vim.log.levels.ERROR, '8-9'), show(notes))
+  t.eq(argv, nil, 'no process')
+end
+
+-- Z12 ----------------------------------------------------------------------------------
+suite.test_z_19_visual_plug_mapping = function(t)
+  local buf, _, dir = file_buffer('doc.md', SEL_DOC, 'markdown')
+  load_plugin(t)
+  local title, mode_after
+  with_fake(t, {}, function()
+    vim.api.nvim_set_current_buf(buf)
+    vim.api.nvim_win_set_cursor(0, { 5, 0 })
+    feed('vjj<Plug>(PandocDispatch)') -- charwise: still whole lines 5–7
+    title = menu_title()
+    feed('q')
+    mode_after = vim.api.nvim_get_mode().mode
+  end)
+  cleanup(buf, dir)
+
+  t.eq(title, ' pandoc · lines 5–7 ')
+  t.eq(mode_after, 'n', 'visual mode was left')
 end
 
 return suite

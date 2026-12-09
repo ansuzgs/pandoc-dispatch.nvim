@@ -36,6 +36,7 @@
 --   U9  Defines PandocDispatchTitle/Key/On/Inapt with default = true (linked
 --       to Title, Special, DiagnosticOk and Comment): if the user already
 --       defined them, they are kept.
+--   U10 (v0.2) opts.title replaces the title of U2 (default ' pandoc ').
 
 local M = {}
 
@@ -100,7 +101,7 @@ function M.open(opts)
     height = height,
     style = 'minimal',
     border = 'rounded',
-    title = ' pandoc ',
+    title = opts.title or ' pandoc ', -- U10
     footer = ' q quit · ? help ',
   })
 

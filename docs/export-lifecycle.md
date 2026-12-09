@@ -171,8 +171,10 @@ keeps `argv` independent of the configuration (I8).
 ### A range of lines (Z1–Z6)
 
 `:[range]PandocDispatch run html` reaches `M.command(fargs, { l1, l2 })`
-and then `M.run('html', { range = { l1, l2 } })`. A range with any other
-subcommand is a WARN for now. With a range:
+and then `M.run('html', { range = { l1, l2 } })`. `:[range]PandocDispatch`
+(or `menu`, or the `<Plug>` in visual mode) opens the menu with the range,
+and its actions pass it on (Z7–Z9). With `repeat` or `cancel` a range is a
+WARN. With a range:
 
 - `req.range` makes `argv.build` leave out `-- input` (pandoc reads stdin)
   and name the output `<base>.L<first>-<last>.<ext>` (R16, R17).
@@ -183,8 +185,10 @@ subcommand is a WARN for now. With a range:
 - `finish` receives the selection: it maps stdin positions back to the
   document (Z3), names the progress `html (lines 10–40)` and the output
   buffer `pandoc://html/<path>:10-40`, and adds `range` to the event data.
-- `last[buf]` is not updated (Z6), so `repeat` keeps repeating the last
-  whole-document export.
+- `last[buf].range` saves it (Z6); a whole-document export clears it.
+  `repeat` slices the same line numbers again from the current buffer
+  (Z11), and `.` in a menu opened with a range still repeats what was
+  saved (Z10).
 
 ### Starting the process: `job.run`
 

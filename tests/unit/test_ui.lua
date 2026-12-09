@@ -272,4 +272,15 @@ suite.test_13_help_repaints_and_adjusts = function(t)
   t.eq(actions, {}, 'help does not call on_action')
 end
 
+-- U10 (v0.2) -------------------------------------------------------------------------
+suite.test_u10_title = function(t)
+  reset()
+  local menu = ui.open({
+    catalog = catalog, applies = applies, title = ' pandoc · lines 5–7 ',
+    on_action = function() end,
+  })
+  t.eq(vim.api.nvim_win_get_config(menu.win).title, { { ' pandoc · lines 5–7 ' } })
+  menu.close()
+end
+
 return suite

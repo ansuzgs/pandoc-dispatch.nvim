@@ -29,6 +29,10 @@ vim.keymap.set('n', '<Plug>(PandocDispatch)', function()
   require('pandoc_dispatch').open()
 end, { desc = 'pandoc-dispatch: open the menu' })
 
+-- Z12: in visual mode, the menu for the selected lines (whole lines).
+vim.keymap.set('x', '<Plug>(PandocDispatch)', ":<C-u>'<,'>PandocDispatch<CR>",
+  { silent = true, desc = 'pandoc-dispatch: open the menu for the selected lines' })
+
 vim.keymap.set('n', '<Plug>(PandocDispatchRepeat)', function()
   require('pandoc_dispatch').repeat_last()
 end, { desc = 'pandoc-dispatch: repeat the last export' })

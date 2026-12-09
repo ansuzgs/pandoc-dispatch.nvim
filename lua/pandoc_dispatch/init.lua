@@ -170,7 +170,8 @@ end
 -- the document: M.run finds it just as with a target of the catalog.
 ---@param cfg pd.Config
 ---@param toggles table<string, boolean>
-local function pick_other_format(cfg, toggles)
+---@param range? integer[] Z9: the menu's range, if it has one
+local function pick_other_format(cfg, toggles, range)
   local set, err = M.output_formats(cfg.cmd)
   if not set then
     notify(err, vim.log.levels.ERROR)
@@ -185,6 +186,7 @@ local function pick_other_format(cfg, toggles)
     M.run('x:' .. format, {
       target = require('pandoc_dispatch.formats').target_for(format),
       toggles = toggles,
+      range = range,
     })
   end)
 end
@@ -194,7 +196,11 @@ end
 
 -- 4.5: opens the menu and dispatches its actions. ui closes the menu BEFORE
 -- calling on_action: M.run finds the document as the current buffer.
-function M.open()
+-- v0.2: opts.range = { first, last } exports only those lines (Z7–Z10).
+---@param opts? { range?: integer[] }
+function M.open(opts)
+  opts = opts or {}
+  local range = opts.range
   local cfg, cfg_err = get_config()
   if not cfg then
     notify(cfg_err, vim.log.levels.ERROR)
@@ -213,13 +219,15 @@ function M.open()
     -- S2: the menu opens with the toggles of the last export.
     -- ui (fsm.initial) makes its own copy: what is saved does not change.
     toggles = (last[vim.api.nvim_get_current_buf()] or {}).toggles or {},
+    -- Z8: the range is shown in the title; the screens do not change.
+    title = range and (' pandoc · lines %d–%d '):format(range[1], range[2]) or nil,
     on_action = function(action)
       if action.kind == 'run' then
-        M.run(action.target, { mode = action.mode, toggles = action.toggles })
+        M.run(action.target, { mode = action.mode, toggles = action.toggles, range = range }) -- Z9
       elseif action.kind == 'other' then
-        pick_other_format(cfg, action.toggles or {})
+        pick_other_format(cfg, action.toggles or {}, range)
       elseif action.kind == 'repeat' then
-        M.repeat_last() -- through M: it can be replaced (tests)
+        M.repeat_last() -- through M: it can be replaced (tests). Z10: its own range
       end
     end,
   })
@@ -565,13 +573,10 @@ function M.run(target_id, opts)
   -- S1: only here, once the process has started. opts.mode as is (nil
   -- included): repeating a 'run html' still follows the configured open.
   -- O5: target_def so that repeat_last can synthesise it again.
-  -- Z6: for now a range is not remembered: repeat would export the whole
-  -- document, which is not what was asked for.
-  if not sel then
-    last[buf] = {
-      target = target_id, mode = opts.mode, toggles = vim.deepcopy(toggles), target_def = opts.target,
-    }
-  end
+  last[buf] = {
+    target = target_id, mode = opts.mode, toggles = vim.deepcopy(toggles), target_def = opts.target,
+    range = sel and { sel.first, sel.last } or nil, -- Z6
+  }
   -- Only now: if it did not start, a 'running' would stay forever.
   progress(buf, label_for(target_id, sel), 'running', 'exporting…')
 end
@@ -584,7 +589,8 @@ function M.repeat_last()
     notify('no previous export in this buffer (:PandocDispatch)', vim.log.levels.INFO)
     return
   end
-  M.run(l.target, { mode = l.mode, toggles = l.toggles, target = l.target_def })
+  -- Z11: the same lines, as they are now.
+  M.run(l.target, { mode = l.mode, toggles = l.toggles, target = l.target_def, range = l.range })
 end
 
 -- 5f: cancels the current buffer's export.
@@ -606,7 +612,7 @@ end
 
 -- Dispatch table
 local subcommands = {
-  menu = function(_) M.open() end,
+  menu = function(_, range) M.open({ range = range }) end, -- Z7
   ['repeat'] = function(_) M.repeat_last() end, -- 'repeat' is a reserved word in Lua
   cancel = function(_) M.cancel() end,
   run = function(args, range) M.run(args[1], { range = range }) end,
@@ -627,8 +633,12 @@ function M.command(fargs, range)
     vim.notify(('pandoc-dispatch: unknown subcommand "%s"'):format(name), vim.log.levels.ERROR)
     return
   end
-  if range and name ~= 'run' then -- Z1: the menu and repeat come in part 2
-    notify('a range only works with run', vim.log.levels.WARN)
+  -- Z1: run and menu take a range; repeat has its own, cancel needs none.
+  if range and name == 'repeat' then
+    notify('repeat uses the range of the last export', vim.log.levels.WARN)
+    return
+  elseif range and name == 'cancel' then
+    notify('cancel takes no range', vim.log.levels.WARN)
     return
   end
   handler(vim.list_slice(fargs, 2), range)

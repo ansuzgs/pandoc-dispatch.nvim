@@ -109,7 +109,10 @@ switched off becomes `false`, not `nil`; `argv` treats both the same (R6).
   (U1). It is unlisted and disappears when closed.
 - A centred float, `style = 'minimal'`, `border = 'rounded'` set
   explicitly (otherwise the user's `'winborder'` would decide), with title
-  ` pandoc ` and footer ` q quit · ? help ` (U2).
+  ` pandoc ` and footer ` q quit · ? help ` (U2). `M.open({ range })`
+  passes ` pandoc · lines A–B ` as `opts.title` (U10, Z8): the range is
+  not part of the FSM state, because no screen behaves differently with
+  it; only the actions carry it to `M.run` (Z9).
 - Its size is measured in **screen cells** with `strdisplaywidth`, not in
   bytes (U3), and recomputed on each repaint because the help screen is
   taller.
